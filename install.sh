@@ -52,6 +52,7 @@ install_dependencies() {
         info "Detected Arch-based Linux — installing Arcfire dependencies via pacman..."
         local pkgs=(
             base-devel pkgconf meson ninja git cmake glm librsvg cairo pango wayland-protocols
+            mesa xorg-xwayland adwaita-cursors libinput
             grim slurp wl-clipboard cliphist brightnessctl wireplumber
             pavucontrol networkmanager bluez bluez-utils
             python python-gobject python-cairo gtk4 libadwaita gtk4-layer-shell
@@ -72,9 +73,19 @@ install_dependencies() {
 
         sudo pacman -S --needed --noconfirm "${pkgs[@]}"
 
+        # Detect or bootstrap AUR helper (yay-bin) on fresh Arch so eww can be installed
         local aur=""
         command -v yay >/dev/null 2>&1 && aur="yay"
         command -v paru >/dev/null 2>&1 && aur="paru"
+        if [ -z "$aur" ] && ! command -v eww >/dev/null 2>&1; then
+            info "No AUR helper found — installing yay-bin so eww can be installed..."
+            local tmp_yay
+            tmp_yay="$(mktemp -d)"
+            git clone https://aur.archlinux.org/yay-bin.git "$tmp_yay" && \
+                (cd "$tmp_yay" && makepkg -si --noconfirm) && aur="yay" || warn "Could not build yay-bin."
+            rm -rf "$tmp_yay"
+        fi
+
         if [ -n "$aur" ]; then
             if ! command -v eww >/dev/null 2>&1; then
                 info "Installing eww from AUR via $aur..."
@@ -87,10 +98,8 @@ install_dependencies() {
                     $aur -S --needed --noconfirm helium-browser-bin && USE_HELIUM=1 || true
                 fi
             fi
-        else
-            if ! command -v eww >/dev/null 2>&1; then
-                warn "No AUR helper (yay/paru) detected. Please install 'eww' manually."
-            fi
+        elif ! command -v eww >/dev/null 2>&1; then
+            warn "No AUR helper available — please install 'eww' manually."
         fi
 
         if command -v wayfire-plugin >/dev/null 2>&1; then
@@ -106,6 +115,7 @@ install_dependencies() {
         info "Detected Fedora — installing Arcfire dependencies via dnf..."
         sudo dnf install -y \
             pkgconf-pkg-config meson ninja-build git gcc-c++ cmake glm-devel librsvg2-devel cairo-devel pango-devel wayland-protocols-devel \
+            mesa-dri-drivers xorg-x11-server-Xwayland adwaita-cursor-theme \
             wayfire waybar mako swaybg swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset NetworkManager bluez \
@@ -120,6 +130,7 @@ install_dependencies() {
         sudo apt update
         sudo apt install -y \
             pkg-config meson ninja-build git build-essential cmake libglm-dev librsvg2-dev libcairo2-dev libpango1.0-dev wayland-protocols \
+            libgl1-mesa-dri xwayland adwaita-icon-theme \
             wayfire waybar mako-notifier swaybg swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset network-manager bluez \
@@ -223,12 +234,41 @@ PY
 fi
 
 # -----------------------------------------------------------------------------
-# 5. Apply GTK Material Dark Theme, Papirus Icons & Services
+# 5. Install arcfire-session Launcher (VM-Safe Cursors) & Wayland Session Entry
+# -----------------------------------------------------------------------------
+info "Installing arcfire-session launcher & Wayland session entry..."
+sudo tee /usr/local/bin/arcfire-session >/dev/null <<'SESSION'
+#!/usr/bin/env bash
+export XDG_CURRENT_DESKTOP=Wayfire
+export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+
+# Automatically fix invisible mouse cursors inside VMs (VirtualBox/QEMU/VMware)
+if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
+    export WLR_NO_HARDWARE_CURSORS=1
+fi
+
+exec wayfire "$@"
+SESSION
+sudo chmod +x /usr/local/bin/arcfire-session
+
+sudo mkdir -p /usr/share/wayland-sessions
+sudo tee /usr/share/wayland-sessions/arcfire.desktop >/dev/null <<'DESKTOP'
+[Desktop Entry]
+Name=Arcfire
+Comment=Arcfire Material Design 3 Desktop (Wayfire)
+Exec=/usr/local/bin/arcfire-session
+Type=Application
+DESKTOP
+
+# -----------------------------------------------------------------------------
+# 6. Apply GTK Material Dark Theme, Papirus Icons, Cursors & Services
 # -----------------------------------------------------------------------------
 info "Applying Material Dark GTK theme, Papirus-Dark icons & services..."
 if command -v gsettings >/dev/null 2>&1; then
     gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
     gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface cursor-theme 'Adwaita' 2>/dev/null || true
     gsettings set org.gnome.desktop.interface font-name 'Roboto 11' 2>/dev/null || true
 fi
 
@@ -240,4 +280,5 @@ fi
 echo ""
 ok "Arcfire installed successfully!"
 info "Backup of previous configs: $BACKUP_DIR"
-info "Add wallpapers to ~/Pictures/Wallpapers and log into a Wayfire session."
+info "Start from TTY by running:  arcfire-session"
+info "Or select 'Arcfire' in your login manager (SDDM / GDM / Ly / Greetd)."
