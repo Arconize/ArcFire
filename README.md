@@ -7,7 +7,7 @@
 
 **Arcfire** is a lightweight, frosted-glass **Material Design 3 (Material You Dark)** desktop environment built on **Wayfire**, combining smooth animations, Kawase blur, real drag-and-drop desktop widgets, a smart Intelli-Hide full-color dock, an Android-style Control Center, and a native GTK4/Libadwaita Settings app.
 
-![[[1.png](https://github.com/Arconize/ArcFire/blob/main/screenshots/1.png)]]
+![[https://github.com/Arconize/ArcFire/blob/main/screenshots/1.png]]
 
 ---
 
