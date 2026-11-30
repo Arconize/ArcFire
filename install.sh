@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [ "${EUID:-$(id -u)}" -eq 0 ]; then
+    printf '\033[1;31m[ERROR]\033[0m Do not run ./install.sh with sudo!\n'
+    echo "Run it as your normal user:  ./install.sh"
+    echo "(The script will prompt for sudo automatically only when installing system packages.)"
+    exit 1
+fi
+
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG_SRC="$REPO_DIR/config"
 BACKUP_DIR="$HOME/.config-backup-arcfire-$(date +%Y%m%d-%H%M%S)"
@@ -43,24 +50,38 @@ printf '\033[0m\n'
 install_dependencies() {
     if command -v pacman >/dev/null 2>&1; then
         info "Detected Arch-based Linux — installing Arcfire dependencies via pacman..."
-        sudo pacman -S --needed --noconfirm \
-            wayfire waybar mako hyprlock swayidle foot nautilus fuzzel \
-            grim slurp wl-clipboard cliphist brightnessctl wireplumber \
-            pavucontrol btop wlsunset networkmanager bluez bluez-utils \
-            python python-gobject python-cairo gtk4 libadwaita gtk4-layer-shell \
-            libnotify curl xdg-utils \
-            xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
+        local pkgs=(
+            base-devel pkgconf meson ninja git
+            grim slurp wl-clipboard cliphist brightnessctl wireplumber
+            pavucontrol networkmanager bluez bluez-utils
+            python python-gobject python-cairo gtk4 libadwaita gtk4-layer-shell
+            libnotify curl xdg-utils
+            xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr
             papirus-icon-theme ttf-roboto ttf-jetbrains-mono-nerd
+        )
+        # Skip binaries already installed (prevents conflicts with wayfire-git, waybar-git, etc.)
+        local bin_pkg bin pkg
+        for bin_pkg in wayfire:wayfire waybar:waybar mako:mako hyprlock:hyprlock swayidle:swayidle foot:foot nautilus:nautilus fuzzel:fuzzel btop:btop wlsunset:wlsunset; do
+            bin="${bin_pkg%%:*}"
+            pkg="${bin_pkg##*:}"
+            command -v "$bin" >/dev/null 2>&1 || pkgs+=("$pkg")
+        done
+
+        sudo pacman -S --needed --noconfirm "${pkgs[@]}"
 
         local aur=""
         command -v yay >/dev/null 2>&1 && aur="yay"
         command -v paru >/dev/null 2>&1 && aur="paru"
         if [ -n "$aur" ]; then
-            info "Installing AUR packages (eww, awww/swww) via $aur..."
-            $aur -S --needed --noconfirm eww awww || \
-                $aur -S --needed --noconfirm eww-wayland swww || true
+            local aur_pkgs=()
+            command -v eww >/dev/null 2>&1 || aur_pkgs+=(eww)
+            (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1) || aur_pkgs+=(awww)
+            if [ "${#aur_pkgs[@]}" -gt 0 ]; then
+                info "Installing AUR packages (${aur_pkgs[*]}) via $aur..."
+                $aur -S --needed --noconfirm "${aur_pkgs[@]}" || warn "Some AUR packages failed; install them manually."
+            fi
 
-            if [ "$AUTO_YES" -eq 0 ]; then
+            if [ "$AUTO_YES" -eq 0 ] && ! command -v helium-browser >/dev/null 2>&1; then
                 read -rp "Install helium-browser-bin from AUR as default browser? [y/N] " ans
                 if [[ "${ans,,}" == "y" ]]; then
                     $aur -S --needed --noconfirm helium-browser-bin && USE_HELIUM=1 || true
@@ -71,13 +92,18 @@ install_dependencies() {
         fi
 
         if command -v wayfire-plugin >/dev/null 2>&1; then
-            info "Installing vecdecor plugin for rounded Wayfire windows..."
-            wayfire-plugin install https://github.com/wimpysworld/vecdecor || true
+            if [ ! -f /usr/lib/wayfire/libvecdecor.so ] && [ ! -f "$HOME/.local/share/wayfire/plugins/libvecdecor.so" ]; then
+                info "Installing vecdecor plugin for rounded Wayfire windows..."
+                wayfire-plugin install https://github.com/wimpysworld/vecdecor || warn "vecdecor install skipped (install manually if needed)."
+            else
+                ok "vecdecor plugin already installed."
+            fi
         fi
 
     elif command -v dnf >/dev/null 2>&1; then
         info "Detected Fedora — installing Arcfire dependencies via dnf..."
         sudo dnf install -y \
+            pkgconf-pkg-config meson ninja-build git gcc-c++ \
             wayfire waybar mako swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset NetworkManager bluez \
@@ -91,6 +117,7 @@ install_dependencies() {
         info "Detected Debian/Ubuntu — installing Arcfire dependencies via apt..."
         sudo apt update
         sudo apt install -y \
+            pkg-config meson ninja-build git build-essential \
             wayfire waybar mako-notifier swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset network-manager bluez \
