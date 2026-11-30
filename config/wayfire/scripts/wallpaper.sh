@@ -114,20 +114,20 @@ pick_wallpaper() {
     mapfile -t walls < <(list_wallpapers)
     [ "${#walls[@]}" -eq 0 ] && { notify-send "Wayfire Wallpapers" "No images in $WALL_DIR"; exit 0; }
 
-    local menu_cmd=""
+    local -a menu_cmd
     if command -v fuzzel >/dev/null 2>&1; then
-        menu_cmd="fuzzel --dmenu --prompt='Wallpaper ❯ '"
+        menu_cmd=(fuzzel --dmenu --prompt "Wallpaper ❯ ")
     elif command -v rofi >/dev/null 2>&1; then
-        menu_cmd="rofi -dmenu -i -p 'Wallpaper'"
+        menu_cmd=(rofi -dmenu -i -p "Wallpaper")
     elif command -v wofi >/dev/null 2>&1; then
-        menu_cmd="wofi --dmenu --prompt='Wallpaper'"
+        menu_cmd=(wofi --dmenu --prompt "Wallpaper")
     else
         notify-send "Wallpaper Picker" "Install fuzzel, rofi, or wofi."
         exit 1
     fi
 
     local choice
-    choice="$(printf '%s\n' "${walls[@]}" | sed "s|$WALL_DIR/||" | eval "$menu_cmd")"
+    choice="$(printf '%s\n' "${walls[@]#"$WALL_DIR"/}" | "${menu_cmd[@]}")"
     [ -n "$choice" ] && apply_wallpaper "$WALL_DIR/$choice"
 }
 

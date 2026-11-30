@@ -1,0 +1,449 @@
+diff --git a/config/eww/scripts/wifi-ctl.py b/config/eww/scripts/wifi-ctl.py
+index 63a810a..5027e7a 100755
+--- a/config/eww/scripts/wifi-ctl.py
++++ b/config/eww/scripts/wifi-ctl.py
+@@ -12,7 +12,7 @@ def wifi_state():
+     enabled = run(["nmcli", "radio", "wifi"]).stdout.strip() == "enabled"
+     active = ""
+     ip = "Offline"
+-    r = run(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"])
++    r = run(["nmcli", "-t", "--escape", "no", "-f", "ACTIVE,SSID", "dev", "wifi"])
+     for line in r.stdout.splitlines():
+         if line.startswith("yes:"):
+             active = line.split(":", 1)[1]
+@@ -35,17 +35,17 @@ def sig_icon(sig):
+ 
+ 
+ def list_networks(rescan=False):
+-    cmd = ["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"]
++    cmd = ["nmcli", "-t", "--escape", "no", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list"]
+     if rescan:
+         cmd += ["--rescan", "yes"]
+     r = run(cmd)
+     seen = set()
+     nets = []
+     for line in r.stdout.splitlines():
+-        parts = line.split(":")
++        parts = line.split(":", 3)  # SSID is last, so ':' inside an SSID stays intact
+         if len(parts) < 4:
+             continue
+-        in_use, ssid, sig, sec = parts[0] == "*", parts[1].strip(), parts[2], parts[3]
++        in_use, sig, sec, ssid = parts[0] == "*", parts[1], parts[2], parts[3].strip()
+         if not ssid or ssid in seen:
+             continue
+         seen.add(ssid)
+diff --git a/config/wayfire.ini b/config/wayfire.ini
+index 4632964..a1f0d67 100644
+--- a/config/wayfire.ini
++++ b/config/wayfire.ini
+@@ -5,7 +5,7 @@ plugins = \
+     autostart \
+     blur \
+     command \
+-    vecdecor \
++    vectorator \
+     expo \
+     fast-switcher \
+     foreign-toplevel \
+@@ -31,7 +31,7 @@ close_top_view = <super> KEY_Q | <alt> KEY_F4
+ preferred_decoration_mode = client
+ xwayland = true
+ 
+-[vecdecor]
++[vectorator]
+ border_size = 2
+ rounded_corner_radius = 16
+ fg_color = \#2B2930FF
+@@ -52,7 +52,7 @@ mouse_accel_profile = flat
+ 
+ [autostart]
+ autostart_wf_shell = false
+-session_init = bash "$HOME/.config/wayfire/scripts/autostart.sh" > "$HOME/.cache/wayfire-autostart.log" 2>&1
++session_init = mkdir -p "$HOME/.cache" && bash "$HOME/.config/wayfire/scripts/autostart.sh" > "$HOME/.cache/wayfire-autostart.log" 2>&1
+ 
+ [blur]
+ method = kawase
+@@ -181,9 +181,6 @@ binding_terminal   = <super> KEY_ENTER
+ command_terminal   = $HOME/.config/wayfire/scripts/workspace-utils.sh term
+ 
+ 
+-binding_settings   = <super> KEY_I | <super> KEY_COMMA
+-command_settings   = $HOME/.config/eww/scripts/control-center.py open-page main
+-
+ binding_browser    = <super> KEY_B
+ command_browser    = $HOME/.config/wayfire/scripts/workspace-utils.sh browser
+ 
+diff --git a/config/wayfire/scripts/autostart.sh b/config/wayfire/scripts/autostart.sh
+index 5838e4d..5bb6a99 100755
+--- a/config/wayfire/scripts/autostart.sh
++++ b/config/wayfire/scripts/autostart.sh
+@@ -13,6 +13,24 @@ if command -v systemctl >/dev/null 2>&1; then
+     systemctl --user restart xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr 2>/dev/null &
+ fi
+ 
++# 1b. Polkit authentication agent (password prompts for privileged actions)
++for agent in /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 /usr/libexec/polkit-gnome-authentication-agent-1; do
++    if [ -x "$agent" ]; then
++        pgrep -f "$agent" >/dev/null || "$agent" &
++        break
++    fi
++done
++
++# 1c. Apply GTK theme settings inside the real session (the installer cannot always do this)
++if command -v gsettings >/dev/null 2>&1; then
++    (
++        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
++        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'
++        gsettings set org.gnome.desktop.interface cursor-theme 'Adwaita'
++        gsettings set org.gnome.desktop.interface font-name 'Roboto 11'
++    ) >/dev/null 2>&1 &
++fi
++
+ # 2. Notifications (Mako)
+ if command -v mako >/dev/null 2>&1 && ! pgrep -x mako >/dev/null; then
+     mako &
+diff --git a/config/wayfire/scripts/settings-menu.sh b/config/wayfire/scripts/settings-menu.sh
+index 129c470..000113b 100755
+--- a/config/wayfire/scripts/settings-menu.sh
++++ b/config/wayfire/scripts/settings-menu.sh
+@@ -51,9 +51,9 @@ EOF
+         *Scan*)
+             notify-send "Wi-Fi" "Scanning networks..."
+             local ssid pass
+-            ssid="$(nmcli -t -f SSID,SIGNAL,SECURITY dev wifi list --rescan yes \
+-                | awk -F: '$1 != "" { printf "%s  (%s%% %s)\n", $1, $2, $3 }' \
+-                | sort -u | menu "Select Wi-Fi" | awk '{print $1}')"
++            ssid="$(nmcli -t --escape no -f SIGNAL,SECURITY,SSID dev wifi list --rescan yes \
++                | awk -F: '{ s=$3; for (i=4;i<=NF;i++) s=s ":" $i; if (s != "") printf "%s  (%s%% %s)\n", s, $1, $2 }' \
++                | sort -u | menu "Select Wi-Fi" | sed 's/  ([0-9]*% [^)]*)$//')"
+             [ -z "$ssid" ] && { menu_network; return; }
+             if nmcli connection show "$ssid" >/dev/null 2>&1; then
+                 nmcli connection up "$ssid" && notify-send "Wi-Fi" "Connected to $ssid"
+diff --git a/config/wayfire/scripts/wallpaper.sh b/config/wayfire/scripts/wallpaper.sh
+index 88a0e34..0b18202 100755
+--- a/config/wayfire/scripts/wallpaper.sh
++++ b/config/wayfire/scripts/wallpaper.sh
+@@ -114,20 +114,20 @@ pick_wallpaper() {
+     mapfile -t walls < <(list_wallpapers)
+     [ "${#walls[@]}" -eq 0 ] && { notify-send "Wayfire Wallpapers" "No images in $WALL_DIR"; exit 0; }
+ 
+-    local menu_cmd=""
++    local -a menu_cmd
+     if command -v fuzzel >/dev/null 2>&1; then
+-        menu_cmd="fuzzel --dmenu --prompt='Wallpaper ❯ '"
++        menu_cmd=(fuzzel --dmenu --prompt "Wallpaper ❯ ")
+     elif command -v rofi >/dev/null 2>&1; then
+-        menu_cmd="rofi -dmenu -i -p 'Wallpaper'"
++        menu_cmd=(rofi -dmenu -i -p "Wallpaper")
+     elif command -v wofi >/dev/null 2>&1; then
+-        menu_cmd="wofi --dmenu --prompt='Wallpaper'"
++        menu_cmd=(wofi --dmenu --prompt "Wallpaper")
+     else
+         notify-send "Wallpaper Picker" "Install fuzzel, rofi, or wofi."
+         exit 1
+     fi
+ 
+     local choice
+-    choice="$(printf '%s\n' "${walls[@]}" | sed "s|$WALL_DIR/||" | eval "$menu_cmd")"
++    choice="$(printf '%s\n' "${walls[@]#"$WALL_DIR"/}" | "${menu_cmd[@]}")"
+     [ -n "$choice" ] && apply_wallpaper "$WALL_DIR/$choice"
+ }
+ 
+diff --git a/config/wayfire/scripts/wifi-menu.sh b/config/wayfire/scripts/wifi-menu.sh
+index c74ae4b..be4ce4e 100755
+--- a/config/wayfire/scripts/wifi-menu.sh
++++ b/config/wayfire/scripts/wifi-menu.sh
+@@ -18,11 +18,11 @@ case "${1:-scan}" in
+         ;;
+     scan)
+         notify-send "Wi-Fi" "Scanning networks..."
+-        choice="$(nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list --rescan yes \
+-            | awk -F: '$2 != "" { mark=($1=="*" ? "✓ " : "  "); printf "%s%s  (%s%% %s)\n", mark, $2, $3, $4 }' \
++        choice="$(nmcli -t --escape no -f IN-USE,SIGNAL,SECURITY,SSID dev wifi list --rescan yes \
++            | awk -F: '{ s=$4; for (i=5;i<=NF;i++) s=s ":" $i; if (s != "") { mark=($1=="*" ? "✓ " : "  "); printf "%s%s  (%s%% %s)\n", mark, s, $2, $3 } }' \
+             | sort -u | menu "Wi-Fi")"
+         [ -z "$choice" ] && exit 0
+-        ssid="$(echo "$choice" | sed 's/^[✓ ]*//' | awk '{print $1}')"
++        ssid="$(printf '%s' "$choice" | sed -e 's/^\(✓ \|  \)//' -e 's/  ([0-9]*% [^)]*)$//')"
+ 
+         if nmcli connection show "$ssid" >/dev/null 2>&1; then
+             nmcli connection up "$ssid" && notify-send "Wi-Fi" "Connected to $ssid"
+diff --git a/config/wayfire/scripts/workspace-utils.sh b/config/wayfire/scripts/workspace-utils.sh
+index e36c7cc..5be260e 100755
+--- a/config/wayfire/scripts/workspace-utils.sh
++++ b/config/wayfire/scripts/workspace-utils.sh
+@@ -10,6 +10,13 @@ AUDIO_MIXER="${AUDIO_MIXER:-pavucontrol}"
+ SCRIPTS_DIR="$HOME/.config/wayfire/scripts"
+ EWW_SCRIPTS="$HOME/.config/eww/scripts"
+ 
++# Use the first installed browser if the configured one is missing
++if ! command -v "$BROWSER" >/dev/null 2>&1; then
++    for _b in helium-browser firefox chromium; do
++        if command -v "$_b" >/dev/null 2>&1; then BROWSER="$_b"; break; fi
++    done
++fi
++
+ # Load active system proxy environment if enabled
+ [ -f "$HOME/.config/wayfire/proxy.env" ] && source "$HOME/.config/wayfire/proxy.env"
+ 
+diff --git a/install.sh b/install.sh
+index 2fe082e..6903c7f 100755
+--- a/install.sh
++++ b/install.sh
+@@ -44,6 +44,70 @@ cat <<'BANNER'
+ BANNER
+ printf '\033[0m\n'
+ 
++# -----------------------------------------------------------------------------
++# 0. Preflight: sudo must exist and work (it is NOT part of a fresh Arch "base")
++# -----------------------------------------------------------------------------
++preflight() {
++    if ! command -v sudo >/dev/null 2>&1; then
++        printf '\033[1;31m[ERROR]\033[0m sudo is not installed.\n'
++        cat <<'MSG'
++On a fresh Arch install, sudo is missing. Fix it once as root:
++
++    su -
++    pacman -S --needed sudo
++    EDITOR=nano visudo        # uncomment:  %wheel ALL=(ALL:ALL) ALL
++    usermod -aG wheel YOUR_USERNAME
++    exit                      # then log out and back in, and re-run ./install.sh
++MSG
++        exit 1
++    fi
++    info "Checking sudo access (you may be asked for your password)..."
++    if ! sudo -v; then
++        printf '\033[1;31m[ERROR]\033[0m This user cannot use sudo (is it in the wheel group and enabled in sudoers?).\n'
++        exit 1
++    fi
++    if command -v curl >/dev/null 2>&1 && ! curl -fsS --max-time 8 -o /dev/null https://archlinux.org 2>/dev/null; then
++        warn "No internet connection detected. Package installation will fail until you are online."
++    fi
++}
++
++has_vectorator() {
++    find /usr/lib/wayfire /usr/lib64/wayfire "$HOME/.local/share/wayfire" -name "libvectorator.so" 2>/dev/null | grep -q .
++}
++
++# Window-decoration plugin (formerly "vecdecor", now "vectorator"). Built from source.
++install_vectorator() {
++    if has_vectorator; then
++        ok "vectorator plugin already installed."
++        return 0
++    fi
++    command -v wayfire >/dev/null 2>&1 || { warn "wayfire not found; skipping vectorator."; return 0; }
++
++    local wf_ver branch tmp
++    wf_ver="$(pkgconf --modversion wayfire 2>/dev/null || true)"
++    case "$wf_ver" in
++        0.10.*) branch="wayfire-0.10" ;;
++        0.11.*) branch="main" ;;
++        *)
++            warn "Wayfire '${wf_ver:-unknown}' is not supported by vectorator (needs 0.10.x or 0.11.x)."
++            warn "Falling back to Wayfire's built-in 'decoration' plugin."
++            return 0
++            ;;
++    esac
++
++    info "Building vectorator ($branch) for Wayfire $wf_ver..."
++    tmp="$(mktemp -d)"
++    if git clone --depth 1 --branch "$branch" https://github.com/wimpysworld/vectorator.git "$tmp/src" \
++        && meson setup "$tmp/build" "$tmp/src" --prefix=/usr --buildtype=release \
++        && ninja -C "$tmp/build" \
++        && sudo ninja -C "$tmp/build" install; then
++        ok "vectorator installed."
++    else
++        warn "vectorator build failed; falling back to the built-in 'decoration' plugin."
++    fi
++    rm -rf "$tmp"
++}
++
+ # -----------------------------------------------------------------------------
+ # 1. Automatic Dependency Installation
+ # -----------------------------------------------------------------------------
+@@ -60,8 +124,12 @@ install_dependencies() {
+             libnotify curl xdg-utils
+             xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr
+             papirus-icon-theme ttf-roboto ttf-jetbrains-mono-nerd
++            noto-fonts noto-fonts-emoji dconf qt6-wayland firefox
+         )
+ 
++        # Persian font (if available in the enabled repos)
++        pacman -Si ttf-vazirmatn >/dev/null 2>&1 && pkgs+=(ttf-vazirmatn)
++
+         # Skip binaries already installed (prevents conflicts with wayfire-git, waybar-git, etc.)
+         local bin_pkg bin pkg
+         for bin_pkg in wayfire:wayfire waybar:waybar mako:mako hyprlock:hyprlock swayidle:swayidle foot:foot nautilus:nautilus fuzzel:fuzzel btop:btop wlsunset:wlsunset; do
+@@ -125,14 +193,7 @@ install_dependencies() {
+             warn "No AUR helper available — please install 'eww' (and 'awww') manually."
+         fi
+ 
+-        if command -v wayfire-plugin >/dev/null 2>&1; then
+-            if ! find /usr/lib/wayfire "$HOME/.local/share/wayfire" -name "libvecdecor.so" 2>/dev/null | grep -q .; then
+-                info "Installing vecdecor plugin for rounded Wayfire windows..."
+-                wayfire-plugin install https://github.com/wimpysworld/vecdecor || warn "vecdecor install skipped (install manually if needed)."
+-            else
+-                ok "vecdecor plugin already installed."
+-            fi
+-        fi
++        install_vectorator
+ 
+     elif command -v dnf >/dev/null 2>&1; then
+         info "Detected Fedora — installing Arcfire dependencies via dnf..."
+@@ -170,26 +231,34 @@ install_dependencies() {
+     command -v helium-browser >/dev/null 2>&1 && USE_HELIUM=1 || true
+ }
+ 
++preflight
+ [ "$INSTALL_DEPS" -eq 1 ] && install_dependencies
+ 
+ # -----------------------------------------------------------------------------
+ # 2. Backup Existing User Configs
+ # -----------------------------------------------------------------------------
+-info "Backing up any existing configs to $BACKUP_DIR..."
+-mkdir -p "$BACKUP_DIR"
+-for item in wayfire.ini wayfire waybar eww mako hypr/hyprlock.conf foot fuzzel gtk-4.0/gtk.css xkb/symbols/ir_win xdg-desktop-portal; do
+-    if [ -e "$HOME/.config/$item" ]; then
+-        mkdir -p "$BACKUP_DIR/$(dirname "$item")"
+-        cp -a "$HOME/.config/$item" "$BACKUP_DIR/$item"
+-    fi
+-done
++MARKER="$HOME/.config/.arcfire-installed"
++if [ -f "$MARKER" ]; then
++    BACKUP_DIR="$(cat "$MARKER")"
++    info "Existing Arcfire install found - keeping the original backup: $BACKUP_DIR"
++else
++    info "Backing up any existing configs to $BACKUP_DIR..."
++    mkdir -p "$BACKUP_DIR" "$HOME/.config"
++    for item in wayfire.ini wayfire waybar eww mako hypr/hyprlock.conf foot fuzzel gtk-4.0/gtk.css xkb/symbols/ir_win xdg-desktop-portal; do
++        if [ -e "$HOME/.config/$item" ]; then
++            mkdir -p "$BACKUP_DIR/$(dirname "$item")"
++            cp -a "$HOME/.config/$item" "$BACKUP_DIR/$item"
++        fi
++    done
++    printf '%s\n' "$BACKUP_DIR" > "$MARKER"
++fi
+ 
+ # -----------------------------------------------------------------------------
+ # 3. Deploy All Configs & Expand __HOME__ -> $HOME
+ # -----------------------------------------------------------------------------
+ info "Deploying Arcfire configs & scripts..."
+ mkdir -p "$HOME/.config"/{wayfire/scripts,waybar/menus,eww/scripts,mako,hypr,foot,fuzzel,gtk-4.0,xkb/symbols,xdg-desktop-portal}
+-mkdir -p "$HOME/.local/share/applications" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/Screenshots"
++mkdir -p "$HOME/.local/share/applications" "$HOME/.cache" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/Screenshots"
+ 
+ cp -rf "$CFG_SRC/wayfire.ini" "$HOME/.config/wayfire.ini"
+ cp -rf "$CFG_SRC/wayfire/scripts/"* "$HOME/.config/wayfire/scripts/" 2>/dev/null || true
+@@ -216,6 +285,12 @@ for target in \
+     [ -e "$target" ] && find "$target" -type f -exec sed -i "s|__HOME__|$HOME|g" {} +
+ done
+ 
++# Fall back to Wayfire's built-in decorator if vectorator is not available
++if ! has_vectorator; then
++    warn "vectorator plugin not found - using Wayfire's built-in 'decoration' plugin instead."
++    sed -i -E 's/^([[:space:]]*)vectorator \\$/\1decoration \\/' "$HOME/.config/wayfire.ini"
++fi
++
+ # Fallback browser to firefox if helium-browser is not installed on target machine
+ if [ "$USE_HELIUM" -eq 0 ] && ! command -v helium-browser >/dev/null 2>&1; then
+     if command -v firefox >/dev/null 2>&1 && [ -f "$HOME/.config/wayfire/scripts/workspace-utils.sh" ]; then
+@@ -263,14 +338,23 @@ info "Installing arcfire-session launcher & Wayland session entry..."
+ sudo tee /usr/local/bin/arcfire-session >/dev/null <<'SESSION'
+ #!/usr/bin/env bash
+ export XDG_CURRENT_DESKTOP=Wayfire
++export XDG_SESSION_DESKTOP=Wayfire
++export XDG_SESSION_TYPE=wayland
+ export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
+ export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
++export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
++export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
++export MOZ_ENABLE_WAYLAND=1
+ 
+ # Automatically fix invisible mouse cursors inside VMs (VirtualBox/QEMU/VMware)
+ if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
+     export WLR_NO_HARDWARE_CURSORS=1
+ fi
+ 
++# Started from a bare TTY without a D-Bus session? Provide one.
++if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
++    exec dbus-run-session -- wayfire "$@"
++fi
+ exec wayfire "$@"
+ SESSION
+ sudo chmod +x /usr/local/bin/arcfire-session
+@@ -303,12 +387,27 @@ if command -v gsettings >/dev/null 2>&1; then
+ fi
+ 
+ if command -v systemctl >/dev/null 2>&1; then
+-    sudo systemctl enable --now NetworkManager 2>/dev/null || true
++    if systemctl is-active --quiet systemd-networkd 2>/dev/null || systemctl is-active --quiet iwd 2>/dev/null; then
++        warn "systemd-networkd or iwd is active - NOT enabling NetworkManager automatically (it would conflict)."
++        warn "Switch manually when ready:  sudo systemctl disable --now systemd-networkd iwd && sudo systemctl enable --now NetworkManager"
++    else
++        sudo systemctl enable --now NetworkManager 2>/dev/null || true
++    fi
+     sudo systemctl enable --now bluetooth 2>/dev/null || true
+ fi
+ 
+ echo ""
+-ok "Arcfire installed successfully!"
++missing=()
++for c in wayfire waybar eww mako foot fuzzel hyprlock swayidle nmcli wpctl; do
++    command -v "$c" >/dev/null 2>&1 || missing+=("$c")
++done
++command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1 || command -v swaybg >/dev/null 2>&1 || missing+=("awww/swww/swaybg")
++if [ "${#missing[@]}" -gt 0 ]; then
++    warn "Config files were deployed, but these required programs are still missing: ${missing[*]}"
++    warn "Parts of the desktop (bar, dock, control center, lock screen...) will not work until you install them."
++else
++    ok "Arcfire installed successfully!"
++fi
+ info "Backup of previous configs: $BACKUP_DIR"
+ info "Start from TTY by running:  arcfire-session"
+ info "Or select 'Arcfire' in your login manager (SDDM / GDM / Ly / Greetd)."
+diff --git a/uninstall.sh b/uninstall.sh
+index 440cc3a..7398694 100755
+--- a/uninstall.sh
++++ b/uninstall.sh
+@@ -1,15 +1,34 @@
+ #!/usr/bin/env bash
+ set -euo pipefail
+ 
+-LATEST="$(ls -dt "$HOME"/.config-backup-arcfire-* 2>/dev/null | head -n1 || true)"
+-if [ -z "$LATEST" ]; then
+-    echo "No ~/.config-backup-arcfire-* backup folder found to restore."
+-    exit 1
++MARKER="$HOME/.config/.arcfire-installed"
++BACKUP=""
++[ -f "$MARKER" ] && BACKUP="$(cat "$MARKER")"
++# Older installs have no marker: the OLDEST backup is the original one.
++[ -z "$BACKUP" ] && BACKUP="$(ls -dt "$HOME"/.config-backup-arcfire-* 2>/dev/null | tail -n1 || true)"
++
++if [ -n "$BACKUP" ] && [ -d "$BACKUP" ] && [ -n "$(ls -A "$BACKUP" 2>/dev/null)" ]; then
++    echo "Original configs will be restored from: $BACKUP"
++else
++    echo "No non-empty backup found - Arcfire files will be removed and nothing restored."
++    BACKUP=""
+ fi
+ 
+-read -rp "Restore backup from $LATEST into ~/.config? [y/N] " ans
++read -rp "Remove Arcfire and restore your previous configs? [y/N] " ans
+ [[ "${ans,,}" == "y" ]] || exit 0
+ 
+-cp -a "$LATEST/"* "$HOME/.config/"
++for item in wayfire.ini wayfire waybar eww mako hypr/hyprlock.conf foot fuzzel gtk-4.0/gtk.css \
++            xkb/symbols/ir_win xdg-desktop-portal/wayfire-portals.conf xdg-desktop-portal/portals.conf; do
++    rm -rf "${HOME:?}/.config/$item"
++done
+ rm -f "$HOME/.local/share/applications/wayfire-settings.desktop"
+-echo "Backup restored from $LATEST. Log out and back in to apply."
++
++if [ -n "$BACKUP" ]; then
++    cp -a "$BACKUP/." "$HOME/.config/"
++fi
++
++echo "Removing the session entry (needs sudo)..."
++sudo rm -f /usr/local/bin/arcfire-session /usr/share/wayland-sessions/arcfire.desktop
++
++rm -f "$MARKER"
++echo "Done. Backup folder was kept: ${BACKUP:-none}. Log out and back in to apply."

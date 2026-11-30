@@ -13,6 +13,24 @@ if command -v systemctl >/dev/null 2>&1; then
     systemctl --user restart xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr 2>/dev/null &
 fi
 
+# 1b. Polkit authentication agent (password prompts for privileged actions)
+for agent in /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 /usr/libexec/polkit-gnome-authentication-agent-1; do
+    if [ -x "$agent" ]; then
+        pgrep -f "$agent" >/dev/null || "$agent" &
+        break
+    fi
+done
+
+# 1c. Apply GTK theme settings inside the real session (the installer cannot always do this)
+if command -v gsettings >/dev/null 2>&1; then
+    (
+        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'
+        gsettings set org.gnome.desktop.interface cursor-theme 'Adwaita'
+        gsettings set org.gnome.desktop.interface font-name 'Roboto 11'
+    ) >/dev/null 2>&1 &
+fi
+
 # 2. Notifications (Mako)
 if command -v mako >/dev/null 2>&1 && ! pgrep -x mako >/dev/null; then
     mako &

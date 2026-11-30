@@ -12,7 +12,7 @@ def wifi_state():
     enabled = run(["nmcli", "radio", "wifi"]).stdout.strip() == "enabled"
     active = ""
     ip = "Offline"
-    r = run(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"])
+    r = run(["nmcli", "-t", "--escape", "no", "-f", "ACTIVE,SSID", "dev", "wifi"])
     for line in r.stdout.splitlines():
         if line.startswith("yes:"):
             active = line.split(":", 1)[1]
@@ -35,17 +35,17 @@ def sig_icon(sig):
 
 
 def list_networks(rescan=False):
-    cmd = ["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"]
+    cmd = ["nmcli", "-t", "--escape", "no", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list"]
     if rescan:
         cmd += ["--rescan", "yes"]
     r = run(cmd)
     seen = set()
     nets = []
     for line in r.stdout.splitlines():
-        parts = line.split(":")
+        parts = line.split(":", 3)  # SSID is last, so ':' inside an SSID stays intact
         if len(parts) < 4:
             continue
-        in_use, ssid, sig, sec = parts[0] == "*", parts[1].strip(), parts[2], parts[3]
+        in_use, sig, sec, ssid = parts[0] == "*", parts[1], parts[2], parts[3].strip()
         if not ssid or ssid in seen:
             continue
         seen.add(ssid)

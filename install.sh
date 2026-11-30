@@ -45,6 +45,70 @@ BANNER
 printf '\033[0m\n'
 
 # -----------------------------------------------------------------------------
+# 0. Preflight: sudo must exist and work (it is NOT part of a fresh Arch "base")
+# -----------------------------------------------------------------------------
+preflight() {
+    if ! command -v sudo >/dev/null 2>&1; then
+        printf '\033[1;31m[ERROR]\033[0m sudo is not installed.\n'
+        cat <<'MSG'
+On a fresh Arch install, sudo is missing. Fix it once as root:
+
+    su -
+    pacman -S --needed sudo
+    EDITOR=nano visudo        # uncomment:  %wheel ALL=(ALL:ALL) ALL
+    usermod -aG wheel YOUR_USERNAME
+    exit                      # then log out and back in, and re-run ./install.sh
+MSG
+        exit 1
+    fi
+    info "Checking sudo access (you may be asked for your password)..."
+    if ! sudo -v; then
+        printf '\033[1;31m[ERROR]\033[0m This user cannot use sudo (is it in the wheel group and enabled in sudoers?).\n'
+        exit 1
+    fi
+    if command -v curl >/dev/null 2>&1 && ! curl -fsS --max-time 8 -o /dev/null https://archlinux.org 2>/dev/null; then
+        warn "No internet connection detected. Package installation will fail until you are online."
+    fi
+}
+
+has_vectorator() {
+    find /usr/lib/wayfire /usr/lib64/wayfire "$HOME/.local/share/wayfire" -name "libvectorator.so" 2>/dev/null | grep -q .
+}
+
+# Window-decoration plugin (formerly "vecdecor", now "vectorator"). Built from source.
+install_vectorator() {
+    if has_vectorator; then
+        ok "vectorator plugin already installed."
+        return 0
+    fi
+    command -v wayfire >/dev/null 2>&1 || { warn "wayfire not found; skipping vectorator."; return 0; }
+
+    local wf_ver branch tmp
+    wf_ver="$(pkgconf --modversion wayfire 2>/dev/null || true)"
+    case "$wf_ver" in
+        0.10.*) branch="wayfire-0.10" ;;
+        0.11.*) branch="main" ;;
+        *)
+            warn "Wayfire '${wf_ver:-unknown}' is not supported by vectorator (needs 0.10.x or 0.11.x)."
+            warn "Falling back to Wayfire's built-in 'decoration' plugin."
+            return 0
+            ;;
+    esac
+
+    info "Building vectorator ($branch) for Wayfire $wf_ver..."
+    tmp="$(mktemp -d)"
+    if git clone --depth 1 --branch "$branch" https://github.com/wimpysworld/vectorator.git "$tmp/src" \
+        && meson setup "$tmp/build" "$tmp/src" --prefix=/usr --buildtype=release \
+        && ninja -C "$tmp/build" \
+        && sudo ninja -C "$tmp/build" install; then
+        ok "vectorator installed."
+    else
+        warn "vectorator build failed; falling back to the built-in 'decoration' plugin."
+    fi
+    rm -rf "$tmp"
+}
+
+# -----------------------------------------------------------------------------
 # 1. Automatic Dependency Installation
 # -----------------------------------------------------------------------------
 install_dependencies() {
@@ -60,7 +124,11 @@ install_dependencies() {
             libnotify curl xdg-utils
             xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr
             papirus-icon-theme ttf-roboto ttf-jetbrains-mono-nerd
+            noto-fonts noto-fonts-emoji dconf qt6-wayland firefox
         )
+
+        # Persian font (if available in the enabled repos)
+        pacman -Si ttf-vazirmatn >/dev/null 2>&1 && pkgs+=(ttf-vazirmatn)
 
         # Skip binaries already installed (prevents conflicts with wayfire-git, waybar-git, etc.)
         local bin_pkg bin pkg
@@ -125,14 +193,7 @@ install_dependencies() {
             warn "No AUR helper available — please install 'eww' (and 'awww') manually."
         fi
 
-        if command -v wayfire-plugin >/dev/null 2>&1; then
-            if ! find /usr/lib/wayfire "$HOME/.local/share/wayfire" -name "libvecdecor.so" 2>/dev/null | grep -q .; then
-                info "Installing vecdecor plugin for rounded Wayfire windows..."
-                wayfire-plugin install https://github.com/wimpysworld/vecdecor || warn "vecdecor install skipped (install manually if needed)."
-            else
-                ok "vecdecor plugin already installed."
-            fi
-        fi
+        install_vectorator
 
     elif command -v dnf >/dev/null 2>&1; then
         info "Detected Fedora — installing Arcfire dependencies via dnf..."
@@ -170,26 +231,34 @@ install_dependencies() {
     command -v helium-browser >/dev/null 2>&1 && USE_HELIUM=1 || true
 }
 
+preflight
 [ "$INSTALL_DEPS" -eq 1 ] && install_dependencies
 
 # -----------------------------------------------------------------------------
 # 2. Backup Existing User Configs
 # -----------------------------------------------------------------------------
-info "Backing up any existing configs to $BACKUP_DIR..."
-mkdir -p "$BACKUP_DIR"
-for item in wayfire.ini wayfire waybar eww mako hypr/hyprlock.conf foot fuzzel gtk-4.0/gtk.css xkb/symbols/ir_win xdg-desktop-portal; do
-    if [ -e "$HOME/.config/$item" ]; then
-        mkdir -p "$BACKUP_DIR/$(dirname "$item")"
-        cp -a "$HOME/.config/$item" "$BACKUP_DIR/$item"
-    fi
-done
+MARKER="$HOME/.config/.arcfire-installed"
+if [ -f "$MARKER" ]; then
+    BACKUP_DIR="$(cat "$MARKER")"
+    info "Existing Arcfire install found - keeping the original backup: $BACKUP_DIR"
+else
+    info "Backing up any existing configs to $BACKUP_DIR..."
+    mkdir -p "$BACKUP_DIR" "$HOME/.config"
+    for item in wayfire.ini wayfire waybar eww mako hypr/hyprlock.conf foot fuzzel gtk-4.0/gtk.css xkb/symbols/ir_win xdg-desktop-portal; do
+        if [ -e "$HOME/.config/$item" ]; then
+            mkdir -p "$BACKUP_DIR/$(dirname "$item")"
+            cp -a "$HOME/.config/$item" "$BACKUP_DIR/$item"
+        fi
+    done
+    printf '%s\n' "$BACKUP_DIR" > "$MARKER"
+fi
 
 # -----------------------------------------------------------------------------
 # 3. Deploy All Configs & Expand __HOME__ -> $HOME
 # -----------------------------------------------------------------------------
 info "Deploying Arcfire configs & scripts..."
 mkdir -p "$HOME/.config"/{wayfire/scripts,waybar/menus,eww/scripts,mako,hypr,foot,fuzzel,gtk-4.0,xkb/symbols,xdg-desktop-portal}
-mkdir -p "$HOME/.local/share/applications" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/Screenshots"
+mkdir -p "$HOME/.local/share/applications" "$HOME/.cache" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/Screenshots"
 
 cp -rf "$CFG_SRC/wayfire.ini" "$HOME/.config/wayfire.ini"
 cp -rf "$CFG_SRC/wayfire/scripts/"* "$HOME/.config/wayfire/scripts/" 2>/dev/null || true
@@ -215,6 +284,12 @@ for target in \
     "$HOME/.local/share/applications/wayfire-settings.desktop"; do
     [ -e "$target" ] && find "$target" -type f -exec sed -i "s|__HOME__|$HOME|g" {} +
 done
+
+# Fall back to Wayfire's built-in decorator if vectorator is not available
+if ! has_vectorator; then
+    warn "vectorator plugin not found - using Wayfire's built-in 'decoration' plugin instead."
+    sed -i -E 's/^([[:space:]]*)vectorator \\$/\1decoration \\/' "$HOME/.config/wayfire.ini"
+fi
 
 # Fallback browser to firefox if helium-browser is not installed on target machine
 if [ "$USE_HELIUM" -eq 0 ] && ! command -v helium-browser >/dev/null 2>&1; then
@@ -263,14 +338,23 @@ info "Installing arcfire-session launcher & Wayland session entry..."
 sudo tee /usr/local/bin/arcfire-session >/dev/null <<'SESSION'
 #!/usr/bin/env bash
 export XDG_CURRENT_DESKTOP=Wayfire
+export XDG_SESSION_DESKTOP=Wayfire
+export XDG_SESSION_TYPE=wayland
 export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
+export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
+export MOZ_ENABLE_WAYLAND=1
 
 # Automatically fix invisible mouse cursors inside VMs (VirtualBox/QEMU/VMware)
 if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
     export WLR_NO_HARDWARE_CURSORS=1
 fi
 
+# Started from a bare TTY without a D-Bus session? Provide one.
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
+    exec dbus-run-session -- wayfire "$@"
+fi
 exec wayfire "$@"
 SESSION
 sudo chmod +x /usr/local/bin/arcfire-session
@@ -303,12 +387,27 @@ if command -v gsettings >/dev/null 2>&1; then
 fi
 
 if command -v systemctl >/dev/null 2>&1; then
-    sudo systemctl enable --now NetworkManager 2>/dev/null || true
+    if systemctl is-active --quiet systemd-networkd 2>/dev/null || systemctl is-active --quiet iwd 2>/dev/null; then
+        warn "systemd-networkd or iwd is active - NOT enabling NetworkManager automatically (it would conflict)."
+        warn "Switch manually when ready:  sudo systemctl disable --now systemd-networkd iwd && sudo systemctl enable --now NetworkManager"
+    else
+        sudo systemctl enable --now NetworkManager 2>/dev/null || true
+    fi
     sudo systemctl enable --now bluetooth 2>/dev/null || true
 fi
 
 echo ""
-ok "Arcfire installed successfully!"
+missing=()
+for c in wayfire waybar eww mako foot fuzzel hyprlock swayidle nmcli wpctl; do
+    command -v "$c" >/dev/null 2>&1 || missing+=("$c")
+done
+command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1 || command -v swaybg >/dev/null 2>&1 || missing+=("awww/swww/swaybg")
+if [ "${#missing[@]}" -gt 0 ]; then
+    warn "Config files were deployed, but these required programs are still missing: ${missing[*]}"
+    warn "Parts of the desktop (bar, dock, control center, lock screen...) will not work until you install them."
+else
+    ok "Arcfire installed successfully!"
+fi
 info "Backup of previous configs: $BACKUP_DIR"
 info "Start from TTY by running:  arcfire-session"
 info "Or select 'Arcfire' in your login manager (SDDM / GDM / Ly / Greetd)."

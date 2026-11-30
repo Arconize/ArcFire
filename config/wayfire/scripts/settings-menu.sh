@@ -51,9 +51,9 @@ EOF
         *Scan*)
             notify-send "Wi-Fi" "Scanning networks..."
             local ssid pass
-            ssid="$(nmcli -t -f SSID,SIGNAL,SECURITY dev wifi list --rescan yes \
-                | awk -F: '$1 != "" { printf "%s  (%s%% %s)\n", $1, $2, $3 }' \
-                | sort -u | menu "Select Wi-Fi" | awk '{print $1}')"
+            ssid="$(nmcli -t --escape no -f SIGNAL,SECURITY,SSID dev wifi list --rescan yes \
+                | awk -F: '{ s=$3; for (i=4;i<=NF;i++) s=s ":" $i; if (s != "") printf "%s  (%s%% %s)\n", s, $1, $2 }' \
+                | sort -u | menu "Select Wi-Fi" | sed 's/  ([0-9]*% [^)]*)$//')"
             [ -z "$ssid" ] && { menu_network; return; }
             if nmcli connection show "$ssid" >/dev/null 2>&1; then
                 nmcli connection up "$ssid" && notify-send "Wi-Fi" "Connected to $ssid"

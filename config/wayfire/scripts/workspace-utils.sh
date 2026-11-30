@@ -10,6 +10,13 @@ AUDIO_MIXER="${AUDIO_MIXER:-pavucontrol}"
 SCRIPTS_DIR="$HOME/.config/wayfire/scripts"
 EWW_SCRIPTS="$HOME/.config/eww/scripts"
 
+# Use the first installed browser if the configured one is missing
+if ! command -v "$BROWSER" >/dev/null 2>&1; then
+    for _b in helium-browser firefox chromium; do
+        if command -v "$_b" >/dev/null 2>&1; then BROWSER="$_b"; break; fi
+    done
+fi
+
 # Load active system proxy environment if enabled
 [ -f "$HOME/.config/wayfire/proxy.env" ] && source "$HOME/.config/wayfire/proxy.env"
 

@@ -18,11 +18,11 @@ case "${1:-scan}" in
         ;;
     scan)
         notify-send "Wi-Fi" "Scanning networks..."
-        choice="$(nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list --rescan yes \
-            | awk -F: '$2 != "" { mark=($1=="*" ? "✓ " : "  "); printf "%s%s  (%s%% %s)\n", mark, $2, $3, $4 }' \
+        choice="$(nmcli -t --escape no -f IN-USE,SIGNAL,SECURITY,SSID dev wifi list --rescan yes \
+            | awk -F: '{ s=$4; for (i=5;i<=NF;i++) s=s ":" $i; if (s != "") { mark=($1=="*" ? "✓ " : "  "); printf "%s%s  (%s%% %s)\n", mark, s, $2, $3 } }' \
             | sort -u | menu "Wi-Fi")"
         [ -z "$choice" ] && exit 0
-        ssid="$(echo "$choice" | sed 's/^[✓ ]*//' | awk '{print $1}')"
+        ssid="$(printf '%s' "$choice" | sed -e 's/^\(✓ \|  \)//' -e 's/  ([0-9]*% [^)]*)$//')"
 
         if nmcli connection show "$ssid" >/dev/null 2>&1; then
             nmcli connection up "$ssid" && notify-send "Wi-Fi" "Connected to $ssid"
