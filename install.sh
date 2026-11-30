@@ -51,7 +51,7 @@ install_dependencies() {
     if command -v pacman >/dev/null 2>&1; then
         info "Detected Arch-based Linux — installing Arcfire dependencies via pacman..."
         local pkgs=(
-            base-devel pkgconf meson ninja git
+            base-devel pkgconf meson ninja git cmake glm librsvg cairo pango wayland-protocols
             grim slurp wl-clipboard cliphist brightnessctl wireplumber
             pavucontrol networkmanager bluez bluez-utils
             python python-gobject python-cairo gtk4 libadwaita gtk4-layer-shell
@@ -92,7 +92,7 @@ install_dependencies() {
         fi
 
         if command -v wayfire-plugin >/dev/null 2>&1; then
-            if [ ! -f /usr/lib/wayfire/libvecdecor.so ] && [ ! -f "$HOME/.local/share/wayfire/plugins/libvecdecor.so" ]; then
+            if ! find /usr/lib/wayfire "$HOME/.local/share/wayfire" -name "libvecdecor.so" 2>/dev/null | grep -q .; then
                 info "Installing vecdecor plugin for rounded Wayfire windows..."
                 wayfire-plugin install https://github.com/wimpysworld/vecdecor || warn "vecdecor install skipped (install manually if needed)."
             else
@@ -103,7 +103,7 @@ install_dependencies() {
     elif command -v dnf >/dev/null 2>&1; then
         info "Detected Fedora — installing Arcfire dependencies via dnf..."
         sudo dnf install -y \
-            pkgconf-pkg-config meson ninja-build git gcc-c++ \
+            pkgconf-pkg-config meson ninja-build git gcc-c++ cmake glm-devel librsvg2-devel cairo-devel pango-devel wayland-protocols-devel \
             wayfire waybar mako swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset NetworkManager bluez \
@@ -117,7 +117,7 @@ install_dependencies() {
         info "Detected Debian/Ubuntu — installing Arcfire dependencies via apt..."
         sudo apt update
         sudo apt install -y \
-            pkg-config meson ninja-build git build-essential \
+            pkg-config meson ninja-build git build-essential cmake libglm-dev librsvg2-dev libcairo2-dev libpango1.0-dev wayland-protocols \
             wayfire waybar mako-notifier swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset network-manager bluez \
