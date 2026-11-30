@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkMenu" id="menu">
+    <child>
+      <object class="GtkMenuItem" id="settings">
+        <property name="label">󰒓   Settings Menu</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="widgets">
+        <property name="label">󰖕   Toggle Desktop Widgets</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="dock">
+        <property name="label">󰀻   Toggle Bottom Dock</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="sep1" />
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="reload_bar">
+        <property name="label">󰑓   Reload Waybar</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="reload_eww">
+        <property name="label">󰑓   Reload Eww Widgets</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="sep2" />
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="lock">
+        <property name="label">󰌾   Lock Screen</property>
+      </object>
+    </child>
+  </object>
+</interface>

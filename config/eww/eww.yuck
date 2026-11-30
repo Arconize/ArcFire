@@ -1,0 +1,600 @@
+;; ============================================================================
+;;  MATERIAL DESIGN 3 — COMPLETE EWW CONFIGURATION
+;; ============================================================================
+
+;; --- Polls, Listeners & Variables (All with safe :initial defaults) ---
+
+(defpoll time_hms   :interval "1s"  :initial "00:00:00" "date +'%H:%M:%S'")
+(defpoll date_full  :interval "60s" :initial "Today"    "date +'%A, %d %b'")
+(defpoll uptime_str :interval "60s" :initial "just now" "uptime -p | sed 's/^up //'")
+(defpoll proxy_st   :interval "5s"  :initial "OFF"
+  "[ -f $HOME/.cache/wayfire-proxy/state ] && cat $HOME/.cache/wayfire-proxy/state || echo OFF")
+
+(defpoll weather :interval "15m"
+  :initial '{"icon":"󰖐","temp":"--°C","feels":"--","desc":"Loading","humidity":"--","city":"Weather"}'
+  "$HOME/.config/eww/scripts/weather.sh")
+
+(deflisten analog_svg :initial "" "$HOME/.config/eww/scripts/analog-clock.py")
+
+(defpoll wifi_info :interval "10s"
+  :initial '{"enabled":false,"active":"Offline","ip":"--"}'
+  "$HOME/.config/eww/scripts/wifi-ctl.py info")
+
+(defpoll wifi_nets :interval "20s"
+  :initial "[]"
+  "$HOME/.config/eww/scripts/wifi-ctl.py list")
+
+(defpoll cc_state :interval "2s"
+  :initial '{"wifi":false,"wifi_name":"Off","bt":false,"proxy":false,"proxy_text":"OFF","night":false,"dnd":false,"wall_auto":false,"vol":50,"muted":false,"bright":70,"bat":""}'
+  "$HOME/.config/eww/scripts/control-center.py state")
+
+;; Updated live by background scripts (`wayfire-apps.py daemon` & `app-launcher.py`)
+(defvar dock_items "[]")
+(defvar launcher_apps "[]")
+(defvar wifi_pass_ssid "")
+(defvar cc_page "main")
+(defvar bt_devices "[]")
+(defvar wall_list "[]")
+(defvar proxy_proto "http")
+(defvar proxy_host "127.0.0.1")
+(defvar proxy_port "10808")
+(defvar widget_draggable false)
+
+;; ============================================================================
+;;  DESKTOP WIDGETS (Material You Scalloped Analog Clock · Weather · Chips)
+;; ============================================================================
+
+(defwidget md3_clock []
+  (box :class "card analog-card" :orientation "v" :space-evenly false :halign "center" :spacing 8
+    (image :visible {analog_svg != ""} :path analog_svg :image-width 186 :image-height 186)
+    (label :visible {analog_svg == ""} :class "cal-clock" :text time_hms)
+    (label :class "analog-date" :text date_full)))
+
+(defwidget md3_weather []
+  (box :class "card weather-card" :orientation "v" :space-evenly false :spacing 6
+    (box :orientation "h" :space-evenly false :spacing 12
+      (label :class "weather-icon" :text "${weather.icon}")
+      (box :orientation "v" :space-evenly false :valign "center"
+        (label :class "weather-temp" :halign "start" :text "${weather.temp}")
+        (label :class "weather-desc" :halign "start" :text "${weather.desc}")))
+    (box :class "weather-meta" :orientation "h" :space-evenly true
+      (label :halign "start" :text "󰍎 ${weather.city}")
+      (label :halign "end"   :text "${weather.humidity} · ${weather.feels}"))))
+
+(defwidget md3_quick []
+  (box :class "card quick-card" :orientation "h" :space-evenly true :spacing 8
+    (button :class "chip" :onclick "$HOME/.config/eww/scripts/control-center.py open-page main &"
+      "󰒓  Settings")
+    (button :class "chip proxy-chip" :onclick "$HOME/.config/eww/scripts/control-center.py open-page proxy &"
+      "󰒄  ${proxy_st}")))
+
+(defwindow desktop_widgets
+  :monitor 0
+  :geometry (geometry :x "107px" :y "81px" :width "280px" :anchor "top left")
+  :stacking "bottom"
+  :exclusive false
+  :focusable false
+  (box :orientation "v" :space-evenly false :spacing 14
+    (button :class "drag-handle" :visible widget_draggable
+      :onclick "$HOME/.config/eww/scripts/widget-drag.py move &"
+      "󰇜   Move Widgets")
+    (md3_clock)
+    (md3_weather)
+    (md3_quick)))
+
+;; ============================================================================
+;;  DESKTOP & CLICK-ANYWHERE-OUTSIDE-TO-CLOSE BACKDROPS
+;; ============================================================================
+
+;; Sits on "bottom" layer (above wallpaper, below all apps) so right-click always works
+(defwindow desktop_catcher
+  :monitor 0
+  :geometry (geometry :x "0px" :y "0px" :width "100%" :height "100%" :anchor "top left")
+  :stacking "bottom"
+  :exclusive false
+  :focusable false
+  (eventbox
+    :onclick "$HOME/.config/eww/scripts/popup.sh close &"
+    :onrightclick "$HOME/.config/eww/scripts/desktop-ctx.py &"
+    (box :class "desktop-catcher")))
+
+;; Transparent click-dismiss layer (sits above ALL apps & desktop, below Waybar & overlay popups)
+(defwindow popup_backdrop
+  :monitor 0
+  :geometry (geometry :x "0px" :y "0px" :width "100%" :height "100%" :anchor "top left")
+  :stacking "top"
+  :exclusive false
+  :focusable false
+  (eventbox
+    :onclick "$HOME/.config/eww/scripts/popup.sh close &"
+    :onrightclick "$HOME/.config/eww/scripts/popup.sh close &"
+    (box :class "desktop-catcher")))
+
+;; ============================================================================
+;;  MATERIAL DESIGN 3 DESKTOP RIGHT-CLICK POPUP (OPENS AT CURSOR)
+;; ============================================================================
+
+(defwindow md3_desktop_menu
+  :monitor 0
+  :geometry (geometry :x "0px" :y "0px" :width "255px" :anchor "top left")
+  :stacking "overlay"
+  :exclusive false
+  :focusable false
+  (box :class "card ctx-popup" :orientation "v" :space-evenly false :spacing 1
+  	(button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/wayfire-settings.py &"
+        (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰒓") (label :text "Wayfire Settings")))
+    (button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/workspace-utils.sh term &"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰆍") (label :text "Open Terminal")))
+    (button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/workspace-utils.sh files &"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰉋") (label :text "File Manager")))
+    (button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/workspace-utils.sh browser &"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰛄") (label :text "Helium Browser")))
+    (box :class "ctx-divider")
+    (button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/wallpaper.sh next &"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰸉") (label :text "Next Wallpaper")))
+    (button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/control-center.py open-page wall &"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰋩") (label :text "Wallpapers")))
+    (button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/screenshot.sh region &"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰹑") (label :text "Screenshot Region")))
+    (button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/popup.sh close; eww open --toggle desktop_widgets"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰖕") (label :text "Toggle Desktop Widgets")))
+    (box :class "ctx-divider")
+    (button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/control-center.py open-page main &"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰒓") (label :text "Control Center")))
+    (button :class "ctx-item" :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/lock.sh &"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰌾") (label :text "Lock Screen")))
+    (button :class "ctx-item ctx-danger" :onclick "$HOME/.config/eww/scripts/popup.sh open md3_power &"
+      (box :orientation "h" :space-evenly false :spacing 12 (label :text "󰐥") (label :text "Power Menu")))))
+
+;; ============================================================================
+;;  MATERIAL DESIGN 3 WI-FI INTERACTIVE POPUP
+;; ============================================================================
+
+(defwindow md3_wifi
+  :monitor 0
+  :geometry (geometry :x "10px" :y "6px" :width "340px" :anchor "top right")
+  :stacking "overlay"
+  :exclusive false
+  :focusable true
+  (box :class "card wifi-popup" :orientation "v" :space-evenly false :spacing 10
+    (box :orientation "h" :space-evenly false :spacing 8
+      (box :orientation "v" :space-evenly false :hexpand true
+        (label :class "popup-title" :halign "start" :text "󰖩  Wi-Fi")
+        (label :class "wifi-sub" :halign "start" :text "${wifi_info.active} · ${wifi_info.ip}"))
+      (button :class "wifi-toggle ${wifi_info.enabled ? 'on' : 'off'}"
+        :onclick "$HOME/.config/eww/scripts/wifi-ctl.py toggle &"
+        {wifi_info.enabled ? "ON" : "OFF"})
+      (button :class "cal-close" :tooltip "Rescan"
+        :onclick "$HOME/.config/eww/scripts/wifi-ctl.py scan &" "󰑓")
+      (button :class "cal-close" :onclick "$HOME/.config/eww/scripts/popup.sh close &" "󰅖"))
+    (box :class "wifi-pass-box" :orientation "v" :space-evenly false :spacing 6
+         :visible {wifi_pass_ssid != ""}
+      (label :class "wifi-pass-label" :halign "start" :text "Password for ${wifi_pass_ssid}:")
+      (input :class "wifi-pass-input" :password true
+        :onaccept "$HOME/.config/eww/scripts/wifi-ctl.py connect '${wifi_pass_ssid}' '{}' &"))
+    (scroll :vscroll true :hscroll false :height 240 :visible {wifi_info.enabled}
+      (box :orientation "v" :space-evenly false :spacing 4
+        (for net in wifi_nets
+          (button :class "wifi-row ${net.active ? 'active' : ''}"
+            :onclick "$HOME/.config/eww/scripts/wifi-ctl.py select '${net.ssid}' &"
+            (box :orientation "h" :space-evenly false :spacing 10
+              (label :class "wifi-row-icon" :text "${net.icon}")
+              (label :class "wifi-row-ssid" :halign "start" :hexpand true :limit-width 22 :text "${net.ssid}")
+              (label :class "wifi-row-badge" :visible {net.active} :text "Connected")
+              (label :class "wifi-row-lock" :visible {net.secured && !net.active} :text "󰌾"))))))
+    (box :orientation "h" :space-evenly true :spacing 8
+      (button :class "chip proxy-chip" :onclick "$HOME/.config/eww/scripts/wifi-ctl.py disconnect &" "󰌙  Disconnect")
+      (button :class "chip" :onclick "$HOME/.config/eww/scripts/control-center.py open-page proxy &" "󰒄  Proxy"))))
+
+;; ============================================================================
+;;  MATERIAL DESIGN 3 CLOCK & CALENDAR POPUP
+;; ============================================================================
+
+(defwindow md3_calendar
+  :monitor 0
+  :geometry (geometry :x "0px" :y "6px" :width "320px" :anchor "top center")
+  :stacking "overlay"
+  :exclusive false
+  :focusable false
+  (box :class "card cal-popup" :orientation "v" :space-evenly false :spacing 12
+    (box :orientation "h" :space-evenly false
+      (box :orientation "v" :space-evenly false :hexpand true
+        (label :class "cal-clock" :halign "start" :text time_hms)
+        (label :class "cal-date"  :halign "start" :text date_full))
+      (button :class "cal-close" :valign "start" :onclick "$HOME/.config/eww/scripts/popup.sh close &" "󰅖"))
+    (calendar :class "md3-cal"
+      :show-details true
+      :show-heading true
+      :show-day-names true)))
+
+;; ============================================================================
+;;  MATERIAL DESIGN 3 POWER & SESSION POPUP
+;; ============================================================================
+
+(defwindow md3_power
+  :monitor 0
+  :geometry (geometry :x "0px" :y "0px" :width "440px" :anchor "center")
+  :stacking "overlay"
+  :exclusive false
+  :focusable false
+  (box :class "card power-popup" :orientation "v" :space-evenly false :spacing 16
+    (box :orientation "h" :space-evenly false
+      (box :orientation "v" :space-evenly false :hexpand true
+        (label :class "popup-title" :halign "start" :text "Power & Session")
+        (label :class "wifi-sub" :halign "start" :text "Uptime: ${uptime_str}"))
+      (button :class "cal-close" :valign "start" :onclick "$HOME/.config/eww/scripts/popup.sh close &" "󰅖"))
+    (box :orientation "h" :space-evenly true :spacing 12
+      (button :class "power-tile tile-lock"
+        :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/lock.sh &"
+        (box :orientation "v" :space-evenly false :spacing 6 :halign "center"
+          (label :class "power-icon" :text "󰌾")
+          (label :class "power-lbl"  :text "Lock")))
+      (button :class "power-tile tile-suspend"
+        :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/lock.sh & sleep 1.2; systemctl suspend"
+        (box :orientation "v" :space-evenly false :spacing 6 :halign "center"
+          (label :class "power-icon" :text "󰤄")
+          (label :class "power-lbl"  :text "Suspend")))
+      (button :class "power-tile tile-logout"
+        :onclick "$HOME/.config/eww/scripts/popup.sh close; pkill -x wayfire"
+        (box :orientation "v" :space-evenly false :spacing 6 :halign "center"
+          (label :class "power-icon" :text "󰗼")
+          (label :class "power-lbl"  :text "Log Out"))))
+    (box :orientation "h" :space-evenly true :spacing 12
+      (button :class "power-tile tile-reboot"
+        :onclick "$HOME/.config/eww/scripts/popup.sh close; systemctl reboot"
+        (box :orientation "v" :space-evenly false :spacing 6 :halign "center"
+          (label :class "power-icon" :text "󰜉")
+          (label :class "power-lbl"  :text "Reboot")))
+      (button :class "power-tile tile-shutdown"
+        :onclick "$HOME/.config/eww/scripts/popup.sh close; systemctl poweroff"
+        (box :orientation "v" :space-evenly false :spacing 6 :halign "center"
+          (label :class "power-icon" :text "󰐥")
+          (label :class "power-lbl"  :text "Shut Down")))
+      (button :class "power-tile tile-cancel"
+        :onclick "$HOME/.config/eww/scripts/popup.sh close &"
+        (box :orientation "v" :space-evenly false :spacing 6 :halign "center"
+          (label :class "power-icon" :text "󰅖")
+          (label :class "power-lbl"  :text "Cancel"))))))
+
+;; ============================================================================
+;;  ANDROID MATERIAL YOU CONTROL CENTER (RIGHT SIDEBAR · ALL-IN-ONE)
+;; ============================================================================
+
+(defwindow md3_control_center
+  :monitor 0
+  :geometry (geometry :x "10px" :y "6px" :width "368px" :anchor "top right")
+  :stacking "overlay"
+  :exclusive false
+  :focusable true
+  (box :class "card cc-sidebar" :orientation "v" :space-evenly false :spacing 12
+
+    ;; ================= PAGE 1: MAIN DASHBOARD =================
+    (box :orientation "v" :space-evenly false :spacing 12 :visible {cc_page == "main"}
+      (box :orientation "h" :space-evenly false :spacing 8
+        (box :orientation "v" :space-evenly false :hexpand true
+          (label :class "cc-time" :halign "start" :text time_hms)
+          (label :class "wifi-sub" :halign "start" :text "${date_full}  ·  ${cc_state.bat}"))
+        (button :class "cal-close" :tooltip "Power"
+          :onclick "$HOME/.config/eww/scripts/popup.sh open md3_power &" "󰐥")
+        (button :class "cal-close" :tooltip "Close"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close &" "󰅖"))
+
+      (box :orientation "h" :space-evenly true :spacing 10
+        (button :class "cc-tile ${cc_state.wifi ? 'on' : ''}"
+          :onclick "$HOME/.config/eww/scripts/control-center.py set-page wifi &"
+          :onrightclick "$HOME/.config/eww/scripts/control-center.py toggle-wifi &"
+          (box :orientation "h" :space-evenly false :spacing 10
+            (label :class "cc-tile-icon" :text "󰖩")
+            (box :orientation "v" :space-evenly false :valign "center" :hexpand true
+              (label :class "cc-tile-title" :halign "start" :text "Wi-Fi")
+              (label :class "cc-tile-sub"   :halign "start" :text "${cc_state.wifi_name}"))
+            (label :class "cc-chev" :text "󰅂")))
+        (button :class "cc-tile ${cc_state.bt ? 'on' : ''}"
+          :onclick "$HOME/.config/eww/scripts/control-center.py set-page bt &"
+          :onrightclick "$HOME/.config/eww/scripts/control-center.py toggle-bt &"
+          (box :orientation "h" :space-evenly false :spacing 10
+            (label :class "cc-tile-icon" :text "󰂯")
+            (box :orientation "v" :space-evenly false :valign "center" :hexpand true
+              (label :class "cc-tile-title" :halign "start" :text "Bluetooth")
+              (label :class "cc-tile-sub"   :halign "start" :text {cc_state.bt ? "On" : "Off"}))
+            (label :class "cc-chev" :text "󰅂"))))
+
+      (box :orientation "h" :space-evenly true :spacing 10
+        (button :class "cc-tile ${cc_state.proxy ? 'on' : ''}"
+          :onclick "$HOME/.config/eww/scripts/control-center.py set-page proxy &"
+          (box :orientation "h" :space-evenly false :spacing 10
+            (label :class "cc-tile-icon" :text "󰒄")
+            (box :orientation "v" :space-evenly false :valign "center" :hexpand true
+              (label :class "cc-tile-title" :halign "start" :text "Proxy")
+              (label :class "cc-tile-sub"   :halign "start" :text {cc_state.proxy ? "Active" : "Off"}))
+            (label :class "cc-chev" :text "󰅂")))
+        (button :class "cc-tile ${cc_state.wall_auto ? 'on' : ''}"
+          :onclick "$HOME/.config/eww/scripts/control-center.py set-page wall &"
+          :onrightclick "$HOME/.config/wayfire/scripts/wallpaper.sh next &"
+          (box :orientation "h" :space-evenly false :spacing 10
+            (label :class "cc-tile-icon" :text "󰸉")
+            (box :orientation "v" :space-evenly false :valign "center" :hexpand true
+              (label :class "cc-tile-title" :halign "start" :text "Wallpaper")
+              (label :class "cc-tile-sub"   :halign "start" :text {cc_state.wall_auto ? "Auto" : "Pick"}))
+            (label :class "cc-chev" :text "󰅂"))))
+
+      (box :orientation "h" :space-evenly true :spacing 10
+        (button :class "cc-tile ${cc_state.night ? 'on' : ''}"
+          :onclick "$HOME/.config/eww/scripts/control-center.py toggle-night &"
+          (box :orientation "h" :space-evenly false :spacing 10
+            (label :class "cc-tile-icon" :text "󰖔")
+            (box :orientation "v" :space-evenly false :valign "center"
+              (label :class "cc-tile-title" :halign "start" :text "Night Light")
+              (label :class "cc-tile-sub"   :halign "start" :text {cc_state.night ? "On" : "Off"}))))
+        (button :class "cc-tile ${cc_state.dnd ? 'on' : ''}"
+          :onclick "$HOME/.config/eww/scripts/control-center.py toggle-dnd &"
+          (box :orientation "h" :space-evenly false :spacing 10
+            (label :class "cc-tile-icon" :text "󰂛")
+            (box :orientation "v" :space-evenly false :valign "center"
+              (label :class "cc-tile-title" :halign "start" :text "Do Not Disturb")
+              (label :class "cc-tile-sub"   :halign "start" :text {cc_state.dnd ? "Silenced" : "Off"})))))
+
+      (box :class "cc-sliders" :orientation "v" :space-evenly false :spacing 10
+        (box :orientation "h" :space-evenly false :spacing 10
+          (label :class "cc-slider-icon" :text "󰃠")
+          (scale :class "cc-scale" :hexpand true :min 5 :max 101 :round-digits 0
+            :value {cc_state.bright}
+            :onchange "$HOME/.config/eww/scripts/control-center.py set-bright {} &")
+          (label :class "cc-slider-val" :text "${cc_state.bright}%"))
+        (box :orientation "h" :space-evenly false :spacing 10
+          (button :class "cc-slider-icon"
+            :onclick "$HOME/.config/eww/scripts/control-center.py toggle-mute &"
+            {cc_state.muted ? "󰖁" : "󰕾"})
+          (scale :class "cc-scale" :hexpand true :min 0 :max 101 :round-digits 0
+            :value {cc_state.vol}
+            :onchange "$HOME/.config/eww/scripts/control-center.py set-vol {} &")
+          (label :class "cc-slider-val" :text "${cc_state.vol}%")))
+
+      (box :orientation "h" :space-evenly true :spacing 8
+        (button :class "chip proxy-chip"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/screenshot.sh region &" "󰹑  Capture")
+        (button :class "chip proxy-chip"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/workspace-utils.sh audio &" "󰕾  Mixer")
+        (button :class "chip"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/lock.sh &" "󰌾  Lock")))
+
+    ;; ================= PAGE 2: INLINE WI-FI =================
+    (box :orientation "v" :space-evenly false :spacing 10 :visible {cc_page == "wifi"}
+      (box :orientation "h" :space-evenly false :spacing 8
+        (button :class "cal-close" :onclick "eww update cc_page=main wifi_pass_ssid=" "󰁍")
+        (box :orientation "v" :space-evenly false :hexpand true
+          (label :class "popup-title" :halign "start" :text "Wi-Fi")
+          (label :class "wifi-sub" :halign "start" :text "${wifi_info.active} · ${wifi_info.ip}"))
+        (button :class "wifi-toggle ${wifi_info.enabled ? 'on' : 'off'}"
+          :onclick "$HOME/.config/eww/scripts/wifi-ctl.py toggle &"
+          {wifi_info.enabled ? "ON" : "OFF"})
+        (button :class "cal-close" :onclick "$HOME/.config/eww/scripts/wifi-ctl.py scan &" "󰑓"))
+      (box :class "wifi-pass-box" :orientation "v" :space-evenly false :spacing 6 :visible {wifi_pass_ssid != ""}
+        (label :class "wifi-pass-label" :halign "start" :text "Password for ${wifi_pass_ssid}:")
+        (input :class "wifi-pass-input" :password true
+          :onaccept "$HOME/.config/eww/scripts/wifi-ctl.py connect '${wifi_pass_ssid}' '{}' &"))
+      (scroll :vscroll true :hscroll false :height 260 :visible {wifi_info.enabled}
+        (box :orientation "v" :space-evenly false :spacing 4
+          (for net in wifi_nets
+            (button :class "wifi-row ${net.active ? 'active' : ''}"
+              :onclick "$HOME/.config/eww/scripts/wifi-ctl.py select '${net.ssid}' &"
+              (box :orientation "h" :space-evenly false :spacing 10
+                (label :class "wifi-row-icon" :text "${net.icon}")
+                (label :class "wifi-row-ssid" :halign "start" :hexpand true :limit-width 22 :text "${net.ssid}")
+                (label :class "wifi-row-badge" :visible {net.active} :text "Connected")
+                (label :class "wifi-row-lock" :visible {net.secured && !net.active} :text "󰌾"))))))
+      (button :class "chip proxy-chip" :onclick "$HOME/.config/eww/scripts/wifi-ctl.py disconnect &" "󰌙  Disconnect Wi-Fi"))
+
+    ;; ================= PAGE 3: INLINE BLUETOOTH =================
+    (box :orientation "v" :space-evenly false :spacing 10 :visible {cc_page == "bt"}
+      (box :orientation "h" :space-evenly false :spacing 8
+        (button :class "cal-close" :onclick "eww update cc_page=main" "󰁍")
+        (label :class "popup-title" :halign "start" :hexpand true :text "Bluetooth")
+        (button :class "wifi-toggle ${cc_state.bt ? 'on' : 'off'}"
+          :onclick "$HOME/.config/eww/scripts/control-center.py toggle-bt &"
+          {cc_state.bt ? "ON" : "OFF"})
+        (button :class "cal-close" :tooltip "Scan 5s"
+          :onclick "$HOME/.config/eww/scripts/control-center.py bt-scan &" "󰑓"))
+      (scroll :vscroll true :hscroll false :height 260 :visible {cc_state.bt}
+        (box :orientation "v" :space-evenly false :spacing 4
+          (for dev in bt_devices
+            (button :class "wifi-row ${dev.connected ? 'active' : ''}"
+              :onclick "$HOME/.config/eww/scripts/control-center.py bt-toggle-dev '${dev.mac}' &"
+              (box :orientation "h" :space-evenly false :spacing 10
+                (label :class "wifi-row-icon" :text "󰂯")
+                (label :class "wifi-row-ssid" :halign "start" :hexpand true :limit-width 22 :text "${dev.name}")
+                (label :class "wifi-row-badge" :visible {dev.connected} :text "Connected")
+                (label :class "wifi-row-lock" :visible {!dev.connected && dev.paired} :text "Paired")))))))
+
+    ;; ================= PAGE 4: INLINE PROXY =================
+    (box :orientation "v" :space-evenly false :spacing 10 :visible {cc_page == "proxy"}
+      (box :orientation "h" :space-evenly false :spacing 8
+        (button :class "cal-close" :onclick "eww update cc_page=main" "󰁍")
+        (box :orientation "v" :space-evenly false :hexpand true
+          (label :class "popup-title" :halign "start" :text "System Proxy")
+          (label :class "wifi-sub" :halign "start" :text "${cc_state.proxy_text}")))
+      (box :orientation "h" :space-evenly true :spacing 8
+        (button :class "chip ${proxy_proto == 'http' ? '' : 'proxy-chip'}"
+          :onclick "eww update proxy_proto=http" "HTTP / HTTPS")
+        (button :class "chip ${proxy_proto == 'socks5' ? '' : 'proxy-chip'}"
+          :onclick "eww update proxy_proto=socks5" "SOCKS5"))
+      (box :class "wifi-pass-box" :orientation "v" :space-evenly false :spacing 6
+        (label :class "wifi-pass-label" :halign "start" :text "Host (e.g. 127.0.0.1)")
+        (input :class "wifi-pass-input" :value proxy_host :onchange "eww update proxy_host='{}'")
+        (label :class "wifi-pass-label" :halign "start" :text "Port (e.g. 10808)")
+        (input :class "wifi-pass-input" :value proxy_port :onchange "eww update proxy_port='{}'"))
+      (box :orientation "h" :space-evenly true :spacing 8
+        (button :class "chip"
+          :onclick "$HOME/.config/eww/scripts/control-center.py proxy-apply '${proxy_proto}' '${proxy_host}' '${proxy_port}' &" "󰄬  Apply Proxy")
+        (button :class "chip proxy-chip"
+          :onclick "$HOME/.config/eww/scripts/control-center.py proxy-off &" "󰅖  Disable")))
+
+    ;; ================= PAGE 5: INLINE WALLPAPER =================
+    (box :orientation "v" :space-evenly false :spacing 10 :visible {cc_page == "wall"}
+      (box :orientation "h" :space-evenly false :spacing 8
+        (button :class "cal-close" :onclick "eww update cc_page=main" "󰁍")
+        (label :class "popup-title" :halign "start" :hexpand true :text "Wallpapers")
+        (button :class "wifi-toggle ${cc_state.wall_auto ? 'on' : 'off'}"
+          :onclick "$HOME/.config/wayfire/scripts/wallpaper.sh toggle-auto & sleep 0.2; $HOME/.config/eww/scripts/control-center.py set-page wall &"
+          {cc_state.wall_auto ? "AUTO" : "MANUAL"}))
+      (box :orientation "h" :space-evenly true :spacing 8
+        (button :class "chip proxy-chip" :onclick "$HOME/.config/wayfire/scripts/wallpaper.sh prev & sleep 0.3; $HOME/.config/eww/scripts/control-center.py set-page wall &" "󰒮  Prev")
+        (button :class "chip proxy-chip" :onclick "$HOME/.config/wayfire/scripts/wallpaper.sh random & sleep 0.3; $HOME/.config/eww/scripts/control-center.py set-page wall &" "󰒟  Random")
+        (button :class "chip" :onclick "$HOME/.config/wayfire/scripts/wallpaper.sh next & sleep 0.3; $HOME/.config/eww/scripts/control-center.py set-page wall &" "󰒭  Next"))
+      (scroll :vscroll true :hscroll false :height 240
+        (box :orientation "v" :space-evenly false :spacing 4
+          (for w in wall_list
+            (button :class "wifi-row ${w.active ? 'active' : ''}"
+              :onclick "$HOME/.config/eww/scripts/control-center.py wall-set '${w.path}' &"
+              (box :orientation "h" :space-evenly false :spacing 10
+                (label :class "wifi-row-icon" :text "󰸉")
+                (label :class "wifi-row-ssid" :halign "start" :hexpand true :limit-width 24 :text "${w.name}")
+                (label :class "wifi-row-badge" :visible {w.active} :text "Active")))))))))
+
+;; ============================================================================
+;;  MATERIAL DESIGN 3 APP LAUNCHER (SHARED BODY · TOP-LEFT + DOCK POPUP)
+;; ============================================================================
+
+(defwidget launcher_body []
+  (box :class "card launcher-popup" :orientation "v" :space-evenly false :spacing 12
+    (box :class "launcher-search-bar" :orientation "h" :space-evenly false :spacing 8
+      (label :class "launcher-search-icon" :text "󰍉")
+      (input :class "launcher-input" :hexpand true
+        :onchange "$HOME/.config/eww/scripts/app-launcher.py filter '{}' &"
+        :onaccept "$HOME/.config/eww/scripts/app-launcher.py launch-first '{}' &")
+      (button :class "cal-close" :tooltip "Refresh Apps"
+        :onclick "$HOME/.config/eww/scripts/app-launcher.py refresh &" "󰑓")
+      (button :class "cal-close" :tooltip "Close"
+        :onclick "$HOME/.config/eww/scripts/popup.sh close &" "󰅖"))
+
+    (box :class "launcher-utils" :orientation "v" :space-evenly false :spacing 6
+      (box :orientation "h" :space-evenly true :spacing 6
+        (button :class "util-tile"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/workspace-utils.sh term &"
+          (box :orientation "v" :space-evenly false :spacing 3 :halign "center"
+            (label :class "util-tile-icon" :text "󰆍")
+            (label :class "util-tile-lbl"  :text "Terminal")))
+        (button :class "util-tile"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/workspace-utils.sh files &"
+          (box :orientation "v" :space-evenly false :spacing 3 :halign "center"
+            (label :class "util-tile-icon" :text "󰉋")
+            (label :class "util-tile-lbl"  :text "Files")))
+        (button :class "util-tile"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/workspace-utils.sh browser &"
+          (box :orientation "v" :space-evenly false :spacing 3 :halign "center"
+            (label :class "util-tile-icon" :text "󰛄")
+            (label :class "util-tile-lbl"  :text "Helium")))
+        (button :class "util-tile"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/workspace-utils.sh monitor &"
+          (box :orientation "v" :space-evenly false :spacing 3 :halign "center"
+            (label :class "util-tile-icon" :text "󰍛")
+            (label :class "util-tile-lbl"  :text "Monitor"))))
+      (box :orientation "h" :space-evenly true :spacing 6
+        (button :class "util-tile"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/screenshot.sh region &"
+          (box :orientation "v" :space-evenly false :spacing 3 :halign "center"
+            (label :class "util-tile-icon" :text "󰹑")
+            (label :class "util-tile-lbl"  :text "Capture")))
+        (button :class "util-tile"
+          :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/workspace-utils.sh clipboard &"
+          (box :orientation "v" :space-evenly false :spacing 3 :halign "center"
+            (label :class "util-tile-icon" :text "󰅌")
+            (label :class "util-tile-lbl"  :text "Clipboard")))
+        (button :class "util-tile"
+          :onclick "$HOME/.config/eww/scripts/control-center.py open-page wall &"
+          (box :orientation "v" :space-evenly false :spacing 3 :halign "center"
+            (label :class "util-tile-icon" :text "󰸉")
+            (label :class "util-tile-lbl"  :text "Wallpaper")))
+        (button :class "util-tile"
+          :onclick "$HOME/.config/eww/scripts/control-center.py open-page main &"
+          (box :orientation "v" :space-evenly false :spacing 3 :halign "center"
+            (label :class "util-tile-icon" :text "󰒓")
+            (label :class "util-tile-lbl"  :text "Settings")))))
+
+    (box :class "ctx-divider")
+
+    (scroll :vscroll true :hscroll false :height 300
+      (box :orientation "v" :space-evenly false :spacing 3
+        (for app in launcher_apps
+          (button :class "app-row"
+            :onclick "$HOME/.config/eww/scripts/app-launcher.py launch '${app.id}' &"
+            (box :orientation "h" :space-evenly false :spacing 12
+              (image :visible {app.icon != ""} :path "${app.icon}" :image-width 28 :image-height 28)
+              (label :visible {app.icon == ""} :class "app-row-fallback" :text "󰖯")
+              (box :orientation "v" :space-evenly false :valign "center" :hexpand true
+                (label :class "app-row-name" :halign "start" :limit-width 28 :text "${app.name}")
+                (label :class "app-row-desc" :halign "start" :visible {app.desc != ""} :limit-width 36 :text "${app.desc}")))))))
+
+    (box :class "launcher-footer" :orientation "h" :space-evenly false :spacing 6
+      (label :class "launcher-user" :halign "start" :hexpand true :text "󰀄  Applications & Utils")
+      (button :class "launcher-foot-btn" :tooltip "Control Center"
+        :onclick "$HOME/.config/eww/scripts/control-center.py open-page main &" "󰒓")
+      (button :class "launcher-foot-btn" :tooltip "Lock Screen"
+        :onclick "$HOME/.config/eww/scripts/popup.sh close; $HOME/.config/wayfire/scripts/lock.sh &" "󰌾")
+      (button :class "launcher-foot-btn launcher-foot-power" :tooltip "Power Menu"
+        :onclick "$HOME/.config/eww/scripts/popup.sh open md3_power &" "󰐥"))))
+
+;; Opens below Waybar's Utils pill (Waybar click + Super+D / Super+X)
+(defwindow md3_launcher
+  :monitor 0
+  :geometry (geometry :x "10px" :y "6px" :width "410px" :anchor "top left")
+  :stacking "overlay"
+  :exclusive false
+  :focusable true
+  (launcher_body))
+
+;; Opens directly above the Dock App Drawer icon (positioned dynamically by app-launcher.py)
+(defwindow md3_launcher_dock
+  :monitor 0
+  :geometry (geometry :x "0px" :y "82px" :width "410px" :anchor "bottom left")
+  :stacking "overlay"
+  :exclusive false
+  :focusable true
+  (launcher_body))
+
+;; ============================================================================
+;;  SMART INTELLI-HIDE BOTTOM DOCK (FULL-COLOR ICONS FOR ALL APPS)
+;; ============================================================================
+
+(defwindow dock_trigger
+  :monitor 0
+  :geometry (geometry :x "0px" :y "0px" :width "580px" :height "4px" :anchor "bottom center")
+  :stacking "overlay"
+  :exclusive false
+  :focusable false
+  (eventbox :onhover "$HOME/.config/eww/scripts/wayfire-apps.py hover-enter &"
+    (box :class "dock-trigger")))
+
+(defwindow md3_dock
+  :monitor 0
+  :geometry (geometry :x "0px" :y "0px" :anchor "bottom center")
+  :stacking "overlay"
+  :exclusive false
+  :focusable false
+  (eventbox
+    :onhoverlost "$HOME/.config/eww/scripts/wayfire-apps.py hover-leave &"
+    (box :class "dock-wrapper"
+      (box :class "dock-pill" :orientation "h" :space-evenly false :spacing 6
+        (button :class "dock-drawer-btn" :tooltip "All Applications"
+          :onclick "$HOME/.config/eww/scripts/app-launcher.py toggle dock &" "󰀻")
+        (label :class "dock-sep" :text "│")
+        (box :class "dock-apps-row" :orientation "h" :space-evenly false :spacing 4
+          (for app in dock_items
+            (button
+              :class "dock-app-btn ${app.active ? 'active' : ''} ${app.minimized ? 'minimized' : ''}"
+              :tooltip "${app.tooltip}"
+              :onclick "$HOME/.config/eww/scripts/wayfire-apps.py click ${app.id} '${app.cmd}' &"
+              :onrightclick "$HOME/.config/eww/scripts/wayfire-apps.py launch '${app.cmd}' &"
+              :onmiddleclick "$HOME/.config/eww/scripts/wayfire-apps.py close ${app.id} &"
+              (box :orientation "v" :space-evenly false :spacing 4 :halign "center"
+                (image :visible {app.icon_path != ""} :path "${app.icon_path}" :image-width 36 :image-height 36)
+                (label :visible {app.icon_path == ""} :class "dock-fallback-icon" :text "${app.fallback}")
+                (box :class "dock-dot ${app.active ? 'active' : (app.running ? 'running' : 'idle')}" :halign "center")))))
+        (label :class "dock-sep" :text "│")
+        (button :class "dock-util-btn" :tooltip "Next Wallpaper"
+          :onclick "$HOME/.config/wayfire/scripts/wallpaper.sh next &" "󰸉")
+		(button :class "dock-util-btn" :tooltip "Settings"
+          :onclick "$HOME/.config/wayfire/scripts/wayfire-settings.py &"
+          :onrightclick "$HOME/.config/eww/scripts/popup.sh toggle md3_control_center &" "󰒓")
+        (button :class "dock-util-btn dock-lock" :tooltip "Power Menu"
+          :onclick "$HOME/.config/eww/scripts/popup.sh toggle md3_power &" "󰐥")))))

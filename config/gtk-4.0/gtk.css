@@ -1,0 +1,39 @@
+/* Material Design 3 Dark + Frosted Wayfire Blur for Nautilus & GTK4 Apps */
+:root {
+    --accent-bg-color: #4f378b;
+    --accent-fg-color: #eaddff;
+    --accent-color: #d0bcff;
+
+    --window-bg-color: rgba(20, 18, 24, 0.64);
+    --window-fg-color: #e6e0e9;
+
+    --view-bg-color: rgba(29, 27, 32, 0.72);
+    --view-fg-color: #e6e0e9;
+
+    --headerbar-bg-color: rgba(29, 27, 32, 0.82);
+    --headerbar-fg-color: #e6e0e9;
+
+    --sidebar-bg-color: rgba(20, 18, 24, 0.74);
+    --sidebar-fg-color: #e6e0e9;
+
+    --card-bg-color: rgba(43, 41, 48, 0.85);
+    --popover-bg-color: #1d1b20;
+    --popover-fg-color: #e6e0e9;
+    --dialog-bg-color: #1d1b20;
+}
+
+/* Fallback definitions for older Libadwaita versions */
+@define-color accent_bg_color #4f378b;
+@define-color accent_fg_color #eaddff;
+@define-color accent_color #d0bcff;
+@define-color window_bg_color rgba(20, 18, 24, 0.80);
+@define-color window_fg_color #e6e0e9;
+@define-color view_bg_color rgba(29, 27, 32, 0.72);
+@define-color view_fg_color #e6e0e9;
+@define-color headerbar_bg_color rgba(29, 27, 32, 0.82);
+@define-color sidebar_bg_color rgba(20, 18, 24, 0.74);
+@define-color popover_bg_color #1d1b20;
+
+window.background {
+    border-radius: 18px;
+}

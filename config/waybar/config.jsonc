@@ -1,0 +1,185 @@
+{
+    "layer": "top",
+    "position": "top",
+    "height": 36,
+    "margin-top": 0,
+    "margin-left": 0,
+    "margin-right": 0,
+    "spacing": 4,
+
+    "modules-left": [
+            "custom/utils",
+            "custom/wallpaper",
+            "cpu",
+            "memory",
+            "custom/spacer_l"
+        ],
+        "modules-center": [
+            "clock"
+        ],
+        "modules-right": [
+            "custom/spacer_r",
+            "custom/lang",
+            "backlight",
+            "wireplumber",
+            "network",
+            "battery",
+            "tray",
+            "custom/cc",
+            "custom/power"
+        ],
+
+    "custom/utils": {
+        "exec": "$HOME/.config/wayfire/scripts/waybar-widget.sh utils",
+        "return-type": "json",
+        "interval": "once",
+        "on-click": "$HOME/.config/eww/scripts/app-launcher.py toggle",
+        "on-click-middle": "$HOME/.config/wayfire/scripts/workspace-utils.sh monitor",
+        "menu": "on-click-right",
+        "menu-file": "$HOME/.config/waybar/menus/system_menu.xml",
+        "menu-actions": {
+            "settings": "$HOME/.config/wayfire/scripts/settings-menu.sh",
+            "launcher": "$HOME/.config/wayfire/scripts/workspace-utils.sh launcher",
+            "terminal": "$HOME/.config/wayfire/scripts/workspace-utils.sh term",
+            "shot_region": "$HOME/.config/wayfire/scripts/screenshot.sh region",
+            "shot_full": "$HOME/.config/wayfire/scripts/screenshot.sh full",
+            "lock": "$HOME/.config/wayfire/scripts/lock.sh",
+            "suspend": "systemctl suspend",
+            "reboot": "systemctl reboot",
+            "shutdown": "systemctl poweroff"
+        }
+    },
+
+    "custom/spacer_l": {
+        "format": " ",
+        "expand": true,
+        "tooltip": false,
+        "menu": "on-click-right",
+        "menu-file": "$HOME/.config/waybar/menus/waybar_menu.xml",
+        "menu-actions": {
+            "settings": "$HOME/.config/wayfire/scripts/settings-menu.sh",
+            "widgets": "eww open --toggle desktop_widgets",
+            "dock": "eww open --toggle md3_dock",
+            "reload_bar": "sh -c 'pkill -x waybar; nohup waybar >/dev/null 2>&1 &'",
+            "reload_eww": "$HOME/.config/eww/scripts/eww-restart.sh",
+            "lock": "$HOME/.config/wayfire/scripts/lock.sh"
+        }
+    },
+
+    "custom/spacer_r": {
+        "format": " ",
+        "expand": true,
+        "tooltip": false,
+        "menu": "on-click-right",
+        "menu-file": "$HOME/.config/waybar/menus/waybar_menu.xml",
+        "menu-actions": {
+            "settings": "$HOME/.config/wayfire/scripts/settings-menu.sh",
+            "widgets": "eww open --toggle desktop_widgets",
+            "dock": "eww open --toggle md3_dock",
+            "reload_bar": "sh -c 'pkill -x waybar; nohup waybar >/dev/null 2>&1 &'",
+            "reload_eww": "$HOME/.config/eww/scripts/eww-restart.sh",
+            "lock": "$HOME/.config/wayfire/scripts/lock.sh"
+        }
+    },
+
+    "clock": {
+        "format": "󰥔  {:%a %d %b  %H:%M}",
+        "tooltip": false,
+        "on-click": "$HOME/.config/eww/scripts/popup.sh toggle md3_calendar",
+        "menu": "on-click-right",
+        "menu-file": "$HOME/.config/waybar/menus/clock_menu.xml",
+        "menu-actions": {
+            "calendar": "eww open --toggle md3_calendar",
+            "widgets": "eww open --toggle desktop_widgets",
+            "copy_date": "sh -c 'date +%Y-%m-%d | wl-copy && notify-send Clock \"Date copied\"'",
+            "copy_time": "sh -c 'date +%H:%M | wl-copy && notify-send Clock \"Time copied\"'"
+        }
+    },
+
+    "custom/lang": {
+        "exec": "$HOME/.config/wayfire/scripts/waybar-lang.py",
+        "return-type": "json",
+        "on-click": "$HOME/.config/wayfire/scripts/waybar-lang.py toggle"
+    },
+
+    "custom/wallpaper": {
+        "exec": "$HOME/.config/wayfire/scripts/waybar-widget.sh wallpaper",
+        "return-type": "json",
+        "signal": 8,
+        "on-click": "$HOME/.config/wayfire/scripts/wallpaper.sh next",
+        "on-click-middle": "$HOME/.config/wayfire/scripts/wallpaper.sh toggle-auto",
+        "menu": "on-click-right",
+        "menu-file": "$HOME/.config/waybar/menus/wallpaper_menu.xml",
+        "menu-actions": {
+            "next": "$HOME/.config/wayfire/scripts/wallpaper.sh next",
+            "prev": "$HOME/.config/wayfire/scripts/wallpaper.sh prev",
+            "pick": "$HOME/.config/wayfire/scripts/wallpaper.sh pick",
+            "auto": "$HOME/.config/wayfire/scripts/wallpaper.sh toggle-auto"
+        }
+    },
+
+    "backlight": {
+            "format": "{icon} {percent}%",
+            "format-icons": ["󰃞", "󰃟", "󰃠"],
+            "tooltip-format": "Brightness: {percent}%\nScroll up/down to adjust",
+            "on-scroll-up": "brightnessctl set 5%+",
+            "on-scroll-down": "brightnessctl set 5%-"
+        },
+
+    "wireplumber": {
+        "format": "{icon} {volume}%",
+        "format-muted": "󰖁 Muted",
+        "format-icons": ["󰕿", "󰖀", "󰕾"],
+        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "on-click-right": "$HOME/.config/wayfire/scripts/workspace-utils.sh audio"
+    },
+
+    "cpu": {
+        "interval": 3,
+        "format": "󰍛 {usage}%"
+    },
+
+    "memory": {
+        "interval": 5,
+        "format": "󰘚 {percentage}%"
+    },
+
+    "network": {
+        "format-wifi": "󰖩 {essid}",
+        "format-ethernet": "󰈀 Eth",
+        "format-disconnected": "󰖪 Off",
+        "tooltip-format": "{ifname}: {ipaddr}/{cidr}\nLeft-click: Wi-Fi Popup\nRight-click: Wi-Fi Menu",
+        "on-click": "$HOME/.config/eww/scripts/popup.sh toggle md3_wifi",
+        "menu": "on-click-right",
+        "menu-file": "$HOME/.config/waybar/menus/wifi_menu.xml",
+        "menu-actions": {
+            "scan": "$HOME/.config/wayfire/scripts/wifi-menu.sh scan",
+            "toggle": "$HOME/.config/wayfire/scripts/wifi-menu.sh toggle",
+            "ip": "$HOME/.config/wayfire/scripts/wifi-menu.sh ip",
+            "disconnect": "$HOME/.config/wayfire/scripts/wifi-menu.sh disconnect",
+            "proxy": "$HOME/.config/wayfire/scripts/settings-menu.sh"
+        }
+    },
+
+    "battery": {
+        "states": { "warning": 25, "critical": 12 },
+        "format": "{icon} {capacity}%",
+        "format-charging": "󰂄 {capacity}%",
+        "format-icons": ["󰁺", "󰁼", "󰁾", "󰂀", "󰁹"]
+    },
+
+    "tray": {
+        "spacing": 8
+    },
+	"custom/cc": {
+        "format": "󰒓",
+        "tooltip-format": "Android Control Center",
+        "on-click": "$HOME/.config/eww/scripts/popup.sh toggle md3_control_center"
+    },
+
+    "custom/power": {
+        "format": "󰐥",
+        "tooltip-format": "Power & Session Menu",
+        "on-click": "$HOME/.config/eww/scripts/popup.sh toggle md3_power"
+    }
+}

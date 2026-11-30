@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkMenu" id="menu">
+    <child>
+      <object class="GtkMenuItem" id="calendar">
+        <property name="label">󰃭   Toggle Calendar Popup</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="widgets">
+        <property name="label">󰖕   Toggle Desktop Clock &amp; Weather</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="sep1" />
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="copy_date">
+        <property name="label">󰅌   Copy Date (YYYY-MM-DD)</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="copy_time">
+        <property name="label">󰥔   Copy Time (HH:MM)</property>
+      </object>
+    </child>
+  </object>
+</interface>

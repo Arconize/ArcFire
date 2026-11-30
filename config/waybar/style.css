@@ -1,0 +1,178 @@
+* {
+    border: none;
+    font-family: "Roboto", "JetBrainsMono Nerd Font", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+window#waybar {
+    background: rgba(29, 27, 32, 0.64);
+    border-top: none;
+    border-left: 1px solid rgba(208, 188, 255, 0.22);
+    border-right: 1px solid rgba(208, 188, 255, 0.22);
+    border-bottom: 1px solid rgba(208, 188, 255, 0.22);
+    border-radius: 0 0 18px 18px;
+    color: #e6e0e9;
+}
+
+#custom-utils,
+#clock,
+#custom-wallpaper,
+#wireplumber,
+#cpu,
+#memory,
+#network,
+#battery,
+#tray {
+    background: transparent;
+    padding: 0 12px;
+    margin: 4px 0;
+    border-radius: 999px;
+    transition: background 150ms ease, color 150ms ease;
+}
+
+#custom-wallpaper:hover,
+#backlight:hover,
+#wireplumber:hover,
+#network:hover,
+#clock:hover {
+    background: rgba(208, 188, 255, 0.16);
+}
+#custom-utils {
+    background: rgba(79, 55, 139, 0.85);
+    color: #eaddff;
+    font-weight: 600;
+    margin-left: 6px;
+}
+
+#custom-utils:hover {
+    background: rgba(103, 80, 164, 0.95);
+}
+
+#clock {
+    font-weight: 600;
+    color: #eaddff;
+}
+
+#custom-wallpaper:hover,
+#wireplumber:hover,
+#network:hover,
+#clock:hover {
+    background: rgba(208, 188, 255, 0.16);
+}
+
+#custom-wallpaper.manual {
+    color: #efb8c8;
+}
+
+#custom-wallpaper.auto {
+    color: #b5e8b0;
+}
+
+#tray {
+    margin-right: 6px;
+}
+
+#battery.warning {
+    color: #f7d89c;
+}
+
+#battery.critical {
+    color: #f2b8b5;
+}
+
+/* Material Design 3 Right-Click Popup Menus */
+menu {
+    background: rgba(29, 27, 32, 0.94);
+    border: 1px solid rgba(208, 188, 255, 0.22);
+    border-radius: 14px;
+    padding: 2px;
+    color: #e6e0e9;
+}
+
+menuitem {
+    border-radius: 8px;
+    padding: 5px 10px;
+    margin: 1px 0;
+    color: #e6e0e9;
+}
+
+menuitem:hover {
+    background: #4f378b;
+    color: #eaddff;
+}
+
+menu separator {
+    background: rgba(208, 188, 255, 0.16);
+    margin: 2px 4px;
+    min-height: 1px;
+}
+#custom-lang {
+    padding: 0 12px;
+    margin: 4px 2px;
+    border-radius: 999px;
+    font-weight: 700;
+}
+
+#custom-lang.us {
+    background: rgba(208, 188, 255, 0.16);
+    color: #d0bcff;
+}
+
+#custom-lang.ir {
+    background: rgba(239, 184, 200, 0.22);
+    color: #efb8c8;
+}
+
+#custom-lang:hover {
+    background: rgba(79, 55, 139, 0.85);
+    color: #eaddff;
+}
+#custom-power {
+    background: rgba(140, 29, 24, 0.55);
+    color: #f2b8b5;
+    padding: 0 12px;
+    margin: 4px 6px 4px 2px;
+    border-radius: 999px;
+    font-size: 14px;
+    transition: background 150ms ease, color 150ms ease;
+}
+
+#custom-power:hover {
+    background: #b3261e;
+    color: #ffffff;
+}
+
+#custom-cc {
+    font-family: "Roboto", "JetBrainsMono Nerd Font", sans-serif;
+    font-size: 14px;
+    color: #e6e0e9;
+    background: rgba(208, 188, 255, 0.12);
+    border-radius: 999px;
+    min-width: 20px;
+    padding: 0 10px;
+    margin: 5px 2px;
+    transition: background 150ms ease, color 150ms ease;
+}
+
+#custom-cc:hover {
+    background: #4f378b;
+    color: #eaddff;
+}
+
+#custom-power {
+    font-family: "Roboto", "JetBrainsMono Nerd Font", sans-serif;
+    font-size: 14px;
+    background: rgba(140, 29, 24, 0.55);
+    color: #f2b8b5;
+    border-radius: 999px;
+    min-width: 20px;
+    padding: 0 10px;
+    margin: 5px 8px 5px 2px;
+    transition: background 150ms ease, color 150ms ease;
+}
+
+#custom-power:hover {
+    background: #b3261e;
+    color: #ffffff;
+}

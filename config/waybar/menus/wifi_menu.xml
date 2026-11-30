@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkMenu" id="menu">
+    <child>
+      <object class="GtkMenuItem" id="scan">
+        <property name="label">󰤯   Scan &amp; Connect Wi-Fi</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="toggle">
+        <property name="label">󰤨   Toggle Wi-Fi ON / OFF</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="ip">
+        <property name="label">󰩟   Show IP Address</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="disconnect">
+        <property name="label">󰌙   Disconnect</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="sep1" />
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="proxy">
+        <property name="label">󰒄   Network &amp; Proxy Settings</property>
+      </object>
+    </child>
+  </object>
+</interface>

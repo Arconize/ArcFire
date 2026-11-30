@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Wayfire Settings
+Comment=Customize Bar, Icons, Fonts, Opacity, Proxy, Wi-Fi, Bluetooth & Shortcuts
+Exec=__HOME__/.config/wayfire/scripts/wayfire-settings.py
+Icon=preferences-system
+Terminal=false
+Categories=Settings;System;
+Keywords=wayfire;settings;bar;theme;icons;fonts;proxy;wifi;bluetooth;shortcuts;

@@ -1,0 +1,65 @@
+// Microsoft Windows Persian (KBDFA.DLL) Layout for Wayland / XKB
+// Includes: \ = پ, M = ئ, Shift+C = ژ, Shift+B = ZWNJ (نیم‌فاصله)
+default partial alphanumeric_keys
+xkb_symbols "basic" {
+    name[Group1] = "Persian (Windows)";
+
+    // Number row (ASCII digits by default like Windows; AltGr gives Persian ۰-۹)
+    key <TLDE> { [ U200D,     division,     grave,        asciitilde ] };
+    key <AE01> { [ 1,         exclam,       U06F1,        exclam     ] };
+    key <AE02> { [ 2,         at,           U06F2,        U066C      ] };
+    key <AE03> { [ 3,         numbersign,   U06F3,        U066B      ] };
+    key <AE04> { [ 4,         dollar,       U06F4,        UFDFC      ] };
+    key <AE05> { [ 5,         percent,      U06F5,        U066A      ] };
+    key <AE06> { [ 6,         asciicircum,  U06F6,        multiply   ] };
+    key <AE07> { [ 7,         ampersand,    U06F7,        U060C      ] };
+    key <AE08> { [ 8,         asterisk,     U06F8,        asterisk   ] };
+    key <AE09> { [ 9,         parenright,   U06F9,        parenright ] };
+    key <AE10> { [ 0,         parenleft,    U06F0,        parenleft  ] };
+    key <AE11> { [ minus,     underscore,   U2010,        underscore ] };
+    key <AE12> { [ equal,     plus,         equal,        plus       ] };
+
+    // Top row: ض ص ث ق ف غ ع ه خ ح ج چ
+    key <AD01> { [ U0636,     U064B ] }; // ض / ً
+    key <AD02> { [ U0635,     U064C ] }; // ص / ٌ
+    key <AD03> { [ U062B,     U064D ] }; // ث / ٍ
+    key <AD04> { [ U0642,     UFDFC ] }; // ق / ﷼
+    key <AD05> { [ U0641,     U060C ] }; // ف / ،
+    key <AD06> { [ U063A,     U061B ] }; // غ / ؛
+    key <AD07> { [ U0639,     comma ] }; // ع / ,
+    key <AD08> { [ U0647,     bracketright ] }; // ه / ]
+    key <AD09> { [ U062E,     bracketleft  ] }; // خ / [
+    key <AD10> { [ U062D,     backslash    ] }; // ح / \
+    key <AD11> { [ U062C,     braceright   ] }; // ج / }
+    key <AD12> { [ U0686,     braceleft    ] }; // چ / {
+
+    // Home row: ش س ی ب ل ا ت ن م ک گ پ
+    key <AC01> { [ U0634,     U064E ] }; // ش / َ
+    key <AC02> { [ U0633,     U064F ] }; // س / ُ
+    key <AC03> { [ U06CC,     U0650 ] }; // ی / ِ
+    key <AC04> { [ U0628,     U0651 ] }; // ب / ّ
+    key <AC05> { [ U0644,     U06C0 ] }; // ل / ۀ
+    key <AC06> { [ U0627,     U0622 ] }; // ا / آ
+    key <AC07> { [ U062A,     U0640 ] }; // ت / ـ
+    key <AC08> { [ U0646,     guillemotleft  ] }; // ن / «
+    key <AC09> { [ U0645,     guillemotright ] }; // م / »
+    key <AC10> { [ U06A9,     colon          ] }; // ک / :
+    key <AC11> { [ U06AF,     quotedbl       ] }; // گ / "
+    key <BKSL> { [ U067E,     bar            ] }; // پ / |
+
+    // Bottom row: ظ ط ز ر ذ د ئ و . /
+    key <AB01> { [ U0638,     U0643 ] }; // ظ / ك
+    key <AB02> { [ U0637,     U0652 ] }; // ط / ْ
+    key <AB03> { [ U0632,     U0698 ] }; // ز / ژ
+    key <AB04> { [ U0631,     U0624 ] }; // ر / ؤ
+    key <AB05> { [ U0630,     U200C ] }; // ذ / ZWNJ (نیم‌فاصله on Shift+B)
+    key <AB06> { [ U062F,     U0623 ] }; // د / أ
+    key <AB07> { [ U0626,     U0621 ] }; // ئ / ء
+    key <AB08> { [ U0648,     greater ] }; // و / >
+    key <AB09> { [ period,    less    ] }; // . / <
+    key <AB10> { [ slash,     U061F   ] }; // / / ؟
+
+    // Also allow AltGr + Space for ZWNJ (نیم‌فاصله)
+    key <SPCE> { [ space,     U200C,  U200C, nobreakspace ] };
+    include "level3(ralt_switch)"
+};

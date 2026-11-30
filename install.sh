@@ -1,0 +1,214 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CFG_SRC="$REPO_DIR/config"
+BACKUP_DIR="$HOME/.config-backup-arcfire-$(date +%Y%m%d-%H%M%S)"
+INSTALL_DEPS=1
+AUTO_YES=0
+USE_HELIUM=0
+
+for arg in "$@"; do
+    case "$arg" in
+        --no-deps) INSTALL_DEPS=0 ;;
+        -y|--yes)  AUTO_YES=1 ;;
+        -h|--help)
+            echo "Arcfire — Material Design 3 Desktop Installer for Wayfire"
+            echo "Usage: ./install.sh [--no-deps] [--yes]"
+            echo "  --no-deps   Copy configs & scripts only (skip installing packages)"
+            echo "  -y, --yes   Non-interactive install (accept defaults)"
+            exit 0
+            ;;
+    esac
+done
+
+info() { printf '\033[1;35m==>\033[0m %s\n' "$*"; }
+ok()   { printf '\033[1;32m[OK]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[WARN]\033[0m %s\n' "$*"; }
+
+printf '\033[1;35m'
+cat <<'BANNER'
+    ___               _____
+   /   |  ________   / __(_)_______
+  / /| | / ___/ __ \/ /_/ / ___/ _ \
+ / ___ |/ /  / /_/ / __/ / /  /  __/
+/_/  |_/_/   \____/_/ /_/_/   \___/
+  Material Design 3 Desktop for Wayfire
+BANNER
+printf '\033[0m\n'
+
+# -----------------------------------------------------------------------------
+# 1. Automatic Dependency Installation
+# -----------------------------------------------------------------------------
+install_dependencies() {
+    if command -v pacman >/dev/null 2>&1; then
+        info "Detected Arch-based Linux — installing Arcfire dependencies via pacman..."
+        sudo pacman -S --needed --noconfirm \
+            wayfire waybar mako hyprlock swayidle foot nautilus fuzzel \
+            grim slurp wl-clipboard cliphist brightnessctl wireplumber \
+            pavucontrol btop wlsunset networkmanager bluez bluez-utils \
+            python python-gobject python-cairo gtk4 libadwaita gtk4-layer-shell \
+            libnotify curl xdg-utils \
+            xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
+            papirus-icon-theme ttf-roboto ttf-jetbrains-mono-nerd
+
+        local aur=""
+        command -v yay >/dev/null 2>&1 && aur="yay"
+        command -v paru >/dev/null 2>&1 && aur="paru"
+        if [ -n "$aur" ]; then
+            info "Installing AUR packages (eww, awww/swww) via $aur..."
+            $aur -S --needed --noconfirm eww awww || \
+                $aur -S --needed --noconfirm eww-wayland swww || true
+
+            if [ "$AUTO_YES" -eq 0 ]; then
+                read -rp "Install helium-browser-bin from AUR as default browser? [y/N] " ans
+                if [[ "${ans,,}" == "y" ]]; then
+                    $aur -S --needed --noconfirm helium-browser-bin && USE_HELIUM=1 || true
+                fi
+            fi
+        else
+            warn "No AUR helper (yay/paru) detected. Install 'eww' and 'awww' (or 'swww') manually."
+        fi
+
+        if command -v wayfire-plugin >/dev/null 2>&1; then
+            info "Installing vecdecor plugin for rounded Wayfire windows..."
+            wayfire-plugin install https://github.com/wimpysworld/vecdecor || true
+        fi
+
+    elif command -v dnf >/dev/null 2>&1; then
+        info "Detected Fedora — installing Arcfire dependencies via dnf..."
+        sudo dnf install -y \
+            wayfire waybar mako swayidle foot nautilus fuzzel \
+            grim slurp wl-clipboard brightnessctl wireplumber \
+            pavucontrol btop wlsunset NetworkManager bluez \
+            python3 python3-gobject python3-cairo gtk4 libadwaita gtk4-layer-shell \
+            libnotify curl xdg-utils \
+            xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
+            papirus-icon-theme google-roboto-fonts
+        warn "On Fedora, install 'eww', 'hyprlock', 'awww'/'swww', and JetBrainsMono Nerd Font from COPR or source."
+
+    elif command -v apt >/dev/null 2>&1; then
+        info "Detected Debian/Ubuntu — installing Arcfire dependencies via apt..."
+        sudo apt update
+        sudo apt install -y \
+            wayfire waybar mako-notifier swayidle foot nautilus fuzzel \
+            grim slurp wl-clipboard brightnessctl wireplumber \
+            pavucontrol btop wlsunset network-manager bluez \
+            python3 python3-gi python3-cairo gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gtk4layershell-1.0 \
+            libnotify-bin curl xdg-utils \
+            xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
+            papirus-icon-theme fonts-roboto
+        warn "On Debian/Ubuntu, install 'eww', 'hyprlock', 'awww'/'swww', and JetBrainsMono Nerd Font manually."
+
+    else
+        warn "Unknown package manager — skipping automatic package installation."
+    fi
+
+    command -v helium-browser >/dev/null 2>&1 && USE_HELIUM=1 || true
+}
+
+[ "$INSTALL_DEPS" -eq 1 ] && install_dependencies
+
+# -----------------------------------------------------------------------------
+# 2. Backup Existing User Configs
+# -----------------------------------------------------------------------------
+info "Backing up any existing configs to $BACKUP_DIR..."
+mkdir -p "$BACKUP_DIR"
+for item in wayfire.ini wayfire waybar eww mako hypr/hyprlock.conf foot fuzzel gtk-4.0/gtk.css xkb/symbols/ir_win xdg-desktop-portal; do
+    if [ -e "$HOME/.config/$item" ]; then
+        mkdir -p "$BACKUP_DIR/$(dirname "$item")"
+        cp -a "$HOME/.config/$item" "$BACKUP_DIR/$item"
+    fi
+done
+
+# -----------------------------------------------------------------------------
+# 3. Deploy All Configs & Expand __HOME__ -> $HOME
+# -----------------------------------------------------------------------------
+info "Deploying Arcfire configs & scripts..."
+mkdir -p "$HOME/.config"/{wayfire/scripts,waybar/menus,eww/scripts,mako,hypr,foot,fuzzel,gtk-4.0,xkb/symbols,xdg-desktop-portal}
+mkdir -p "$HOME/.local/share/applications" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/Screenshots"
+
+cp -rf "$CFG_SRC/wayfire.ini" "$HOME/.config/wayfire.ini"
+cp -rf "$CFG_SRC/wayfire/scripts/"* "$HOME/.config/wayfire/scripts/" 2>/dev/null || true
+cp -rf "$CFG_SRC/waybar/"* "$HOME/.config/waybar/" 2>/dev/null || true
+cp -rf "$CFG_SRC/eww/"* "$HOME/.config/eww/" 2>/dev/null || true
+cp -rf "$CFG_SRC/mako/config" "$HOME/.config/mako/config" 2>/dev/null || true
+cp -rf "$CFG_SRC/hypr/hyprlock.conf" "$HOME/.config/hypr/hyprlock.conf" 2>/dev/null || true
+cp -rf "$CFG_SRC/foot/foot.ini" "$HOME/.config/foot/foot.ini" 2>/dev/null || true
+cp -rf "$CFG_SRC/fuzzel/fuzzel.ini" "$HOME/.config/fuzzel/fuzzel.ini" 2>/dev/null || true
+cp -rf "$CFG_SRC/gtk-4.0/gtk.css" "$HOME/.config/gtk-4.0/gtk.css" 2>/dev/null || true
+cp -rf "$CFG_SRC/xkb/symbols/ir_win" "$HOME/.config/xkb/symbols/ir_win" 2>/dev/null || true
+cp -rf "$CFG_SRC/xdg-desktop-portal/wayfire-portals.conf" "$HOME/.config/xdg-desktop-portal/wayfire-portals.conf" 2>/dev/null || true
+cp -f  "$HOME/.config/xdg-desktop-portal/wayfire-portals.conf" "$HOME/.config/xdg-desktop-portal/portals.conf" 2>/dev/null || true
+cp -rf "$CFG_SRC/applications/wayfire-settings.desktop" "$HOME/.local/share/applications/wayfire-settings.desktop" 2>/dev/null || true
+
+# Expand portable __HOME__ placeholder to installing user's $HOME
+for target in \
+    "$HOME/.config/wayfire.ini" \
+    "$HOME/.config/wayfire/scripts" \
+    "$HOME/.config/waybar" \
+    "$HOME/.config/eww" \
+    "$HOME/.config/hypr/hyprlock.conf" \
+    "$HOME/.local/share/applications/wayfire-settings.desktop"; do
+    [ -e "$target" ] && find "$target" -type f -exec sed -i "s|__HOME__|$HOME|g" {} +
+done
+
+# Fallback browser to firefox if helium-browser is not installed on target machine
+if [ "$USE_HELIUM" -eq 0 ] && ! command -v helium-browser >/dev/null 2>&1; then
+    if command -v firefox >/dev/null 2>&1 && [ -f "$HOME/.config/wayfire/scripts/workspace-utils.sh" ]; then
+        sed -i 's/helium-browser/firefox/g' "$HOME/.config/wayfire/scripts/workspace-utils.sh"
+        info "helium-browser not installed; defaulted browser to firefox (editable in Settings)."
+    fi
+fi
+
+# Make all scripts executable
+chmod +x "$HOME/.config/wayfire/scripts/"*.sh "$HOME/.config/wayfire/scripts/"*.py 2>/dev/null || true
+chmod +x "$HOME/.config/eww/scripts/"*.sh "$HOME/.config/eww/scripts/"*.py 2>/dev/null || true
+
+# -----------------------------------------------------------------------------
+# 4. Generate a Material Design 3 Starter Wallpaper if Wallpapers Folder Is Empty
+# -----------------------------------------------------------------------------
+if [ -z "$(find "$HOME/Pictures/Wallpapers" -maxdepth 2 -type f 2>/dev/null | head -n1)" ]; then
+    info "Generating default Arcfire Material Design 3 starter wallpaper..."
+    python3 - <<'PY' 2>/dev/null || true
+import cairo, os
+w, h = 1920, 1080
+surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+cr = cairo.Context(surf)
+bg = cairo.LinearGradient(0, 0, w, h)
+bg.add_color_stop_rgb(0.0, 0.08, 0.07, 0.11)
+bg.add_color_stop_rgb(0.5, 0.15, 0.11, 0.24)
+bg.add_color_stop_rgb(1.0, 0.06, 0.08, 0.14)
+cr.set_source(bg); cr.paint()
+for cx, cy, r, col in [
+    (w*0.22, h*0.28, 420, (0.82, 0.74, 1.0, 0.16)),
+    (w*0.78, h*0.72, 480, (0.94, 0.72, 0.78, 0.14)),
+    (w*0.62, h*0.25, 360, (0.31, 0.22, 0.55, 0.22)),
+]:
+    g = cairo.RadialGradient(cx, cy, 10, cx, cy, r)
+    g.add_color_stop_rgba(0, *col)
+    g.add_color_stop_rgba(1, col[0], col[1], col[2], 0)
+    cr.set_source(g); cr.arc(cx, cy, r, 0, 6.2832); cr.fill()
+surf.write_to_png(os.path.expanduser("~/Pictures/Wallpapers/arcfire-material-night.png"))
+PY
+fi
+
+# -----------------------------------------------------------------------------
+# 5. Apply GTK Material Dark Theme, Papirus Icons & Services
+# -----------------------------------------------------------------------------
+info "Applying Material Dark GTK theme, Papirus-Dark icons & services..."
+if command -v gsettings >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface font-name 'Roboto 11' 2>/dev/null || true
+fi
+
+if command -v systemctl >/dev/null 2>&1; then
+    sudo systemctl enable --now NetworkManager 2>/dev/null || true
+    sudo systemctl enable --now bluetooth 2>/dev/null || true
+fi
+
+echo ""
+ok "Arcfire installed successfully!"
+info "Backup of previous configs: $BACKUP_DIR"
+info "Add wallpapers to ~/Pictures/Wallpapers and log into a Wayfire session."

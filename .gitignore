@@ -1,0 +1,7 @@
+*.log
+*.bak
+*.pyc
+__pycache__/
+.DS_Store
+config/wayfire/proxy.env
+config/wayfire/proxy.json

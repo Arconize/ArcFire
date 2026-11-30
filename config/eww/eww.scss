@@ -1,0 +1,593 @@
+* {
+  all: unset;
+  font-family: "Roboto", "JetBrainsMono Nerd Font", sans-serif;
+}
+
+.card {
+  background-color: rgba(29, 27, 32, 0.64);
+  border: 1px solid rgba(208, 188, 255, 0.16);
+  border-radius: 24px;
+  padding: 18px 20px;
+  color: #e6e0e9;
+}
+
+.clock-time {
+  font-size: 46px;
+  font-weight: 700;
+  color: #eaddff;
+}
+
+.clock-date {
+  font-size: 14px;
+  font-weight: 500;
+  color: #cac4d0;
+  margin-top: 2px;
+}
+
+.weather-icon {
+  font-size: 42px;
+  color: #efb8c8;
+}
+
+.weather-temp {
+  font-size: 28px;
+  font-weight: 700;
+  color: #e6e0e9;
+}
+
+.weather-desc {
+  font-size: 13px;
+  color: #d0bcff;
+}
+
+.weather-meta {
+  font-size: 12px;
+  color: #cac4d0;
+  margin-top: 4px;
+}
+
+.quick-card {
+  padding: 10px 12px;
+}
+
+.chip {
+  background-color: rgba(79, 55, 139, 0.65);
+  color: #eaddff;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 160ms ease;
+}
+
+.chip:hover {
+  background-color: rgba(103, 80, 164, 0.9);
+}
+
+.proxy-chip {
+  background-color: rgba(43, 41, 48, 0.85);
+  color: #cac4d0;
+}
+.dock-trigger {
+  min-width: 580px;
+  min-height: 4px;
+  background-color: transparent;
+}
+
+.dock-wrapper {
+  padding: 6px 14px 10px 14px;
+  background-color: transparent;
+}
+
+.dock-pill {
+  background-color: rgba(24, 22, 28, 0.64);
+  border: 1px solid rgba(208, 188, 255, 0.24);
+  border-radius: 26px;
+  padding: 8px 12px;
+  box-shadow: none;
+}
+
+.dock-drawer-btn {
+  background-color: #4f378b;
+  color: #eaddff;
+  font-size: 22px;
+  border-radius: 18px;
+  padding: 8px 14px;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.dock-drawer-btn:hover {
+  background-color: #6750a4;
+  color: #ffffff;
+}
+
+.dock-app-btn {
+  background-color: transparent;
+  border-radius: 18px;
+  padding: 6px 8px 4px 8px;
+  transition: background-color 150ms ease;
+}
+
+.dock-app-btn:hover {
+  background-color: rgba(208, 188, 255, 0.16);
+}
+
+.dock-app-btn.active {
+  background-color: rgba(79, 55, 139, 0.52);
+}
+
+.dock-app-btn.minimized {
+  opacity: 0.55;
+}
+
+.dock-fallback-icon {
+  font-size: 26px;
+  color: #e6e0e9;
+  padding: 4px 6px;
+}
+
+.dock-dot {
+  min-width: 6px;
+  min-height: 4px;
+  border-radius: 999px;
+  background-color: transparent;
+}
+
+.dock-dot.running {
+  min-width: 7px;
+  background-color: rgba(208, 188, 255, 0.65);
+}
+
+.dock-dot.active {
+  min-width: 20px;
+  background-color: #d0bcff;
+}
+
+.dock-util-btn {
+  color: #e6e0e9;
+  font-size: 20px;
+  border-radius: 16px;
+  padding: 8px 12px;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.dock-util-btn:hover {
+  background-color: rgba(208, 188, 255, 0.16);
+  color: #d0bcff;
+}
+
+.dock-lock:hover {
+  background-color: rgba(179, 38, 30, 0.45);
+  color: #f2b8b5;
+}
+
+.dock-sep {
+  color: rgba(202, 196, 208, 0.22);
+  font-size: 18px;
+  padding: 0 4px;
+}
+.desktop-catcher {
+  background-color: transparent;
+}
+
+.cal-popup {
+  background-color: rgba(29, 27, 32, 0.64);
+  border: 1px solid rgba(208, 188, 255, 0.24);
+  border-radius: 26px;
+  padding: 18px 20px;
+}
+
+.cal-clock {
+  font-size: 32px;
+  font-weight: 700;
+  color: #eaddff;
+}
+
+.cal-date {
+  font-size: 13px;
+  color: #cac4d0;
+}
+
+.cal-close {
+  color: #cac4d0;
+  font-size: 16px;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.cal-close:hover {
+  background-color: rgba(208, 188, 255, 0.16);
+  color: #ffffff;
+}
+
+calendar.md3-cal {
+  color: #e6e0e9;
+  font-size: 13px;
+  padding: 6px;
+}
+
+calendar.md3-cal.header {
+  color: #d0bcff;
+  font-weight: 700;
+}
+
+calendar.md3-cal.highlight {
+  color: #efb8c8;
+  font-weight: 600;
+}
+
+calendar.md3-cal:selected {
+  background-color: #4f378b;
+  color: #eaddff;
+  border-radius: 999px;
+}
+
+calendar.md3-cal:indeterminate {
+  color: rgba(202, 196, 208, 0.35);
+}
+
+.analog-card {
+  background-color: transparent;
+  border: none;
+  padding: 6px;
+}
+
+.analog-date {
+  background-color: rgba(29, 27, 32, 0.78);
+  border: 1px solid rgba(208, 188, 255, 0.22);
+  border-radius: 999px;
+  padding: 5px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #eaddff;
+}
+
+.popup-header {
+  margin-bottom: 4px;
+}
+
+.popup-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #eaddff;
+}
+
+.ctx-popup,
+.wifi-popup {
+  background-color: rgba(29, 27, 32, 0.64);
+  border: 1px solid rgba(208, 188, 255, 0.24);
+  border-radius: 26px;
+  padding: 16px 18px;
+}
+
+.ctx-item {
+  border-radius: 14px;
+  padding: 9px 14px;
+  color: #e6e0e9;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 140ms ease;
+}
+
+.ctx-item:hover {
+  background-color: #4f378b;
+  color: #eaddff;
+}
+
+.ctx-danger:hover {
+  background-color: rgba(242, 184, 181, 0.22);
+  color: #f2b8b5;
+}
+
+.ctx-divider {
+  min-height: 1px;
+  background-color: rgba(208, 188, 255, 0.16);
+  margin: 4px 8px;
+}
+
+.wifi-sub {
+  font-size: 12px;
+  color: #cac4d0;
+}
+
+.wifi-toggle {
+  border-radius: 999px;
+  padding: 4px 14px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.wifi-toggle.on {
+  background-color: #d0bcff;
+  color: #381e72;
+}
+
+.wifi-toggle.off {
+  background-color: rgba(73, 69, 79, 0.85);
+  color: #cac4d0;
+}
+
+.wifi-pass-box {
+  background-color: rgba(43, 41, 48, 0.85);
+  border: 1px solid rgba(208, 188, 255, 0.35);
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+
+.wifi-pass-label {
+  font-size: 12px;
+  color: #d0bcff;
+}
+
+.wifi-pass-input {
+  background-color: rgba(20, 18, 24, 0.85);
+  border-radius: 12px;
+  padding: 7px 12px;
+  color: #e6e0e9;
+}
+
+.wifi-row {
+  border-radius: 14px;
+  padding: 9px 12px;
+  color: #e6e0e9;
+  transition: background-color 140ms ease;
+}
+
+.wifi-row:hover {
+  background-color: rgba(208, 188, 255, 0.14);
+}
+
+.wifi-row.active {
+  background-color: rgba(79, 55, 139, 0.78);
+  color: #eaddff;
+}
+
+.wifi-row-icon {
+  font-size: 16px;
+  color: #d0bcff;
+}
+
+.wifi-row-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #b5e8b0;
+}
+
+.wifi-row-lock {
+  font-size: 12px;
+  color: #938f99;
+}
+.cc-sidebar {
+  background-color: rgba(20, 18, 24, 0.64);
+  border: 1px solid rgba(208, 188, 255, 0.24);
+  border-radius: 28px;
+  padding: 18px;
+}
+
+.cc-time {
+  font-size: 22px;
+  font-weight: 700;
+  color: #eaddff;
+}
+
+.cc-tile {
+  background-color: rgba(43, 41, 48, 0.88);
+  border: 1px solid rgba(208, 188, 255, 0.10);
+  border-radius: 24px;
+  padding: 12px 14px;
+  color: #e6e0e9;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.cc-tile:hover {
+  background-color: rgba(73, 69, 79, 0.92);
+}
+
+.cc-tile.on {
+  background-color: #d0bcff;
+  border-color: #eaddff;
+  color: #381e72;
+}
+
+.cc-tile.on:hover {
+  background-color: #eaddff;
+}
+
+.cc-tile-icon {
+  font-size: 20px;
+}
+
+.cc-tile-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cc-tile-sub {
+  font-size: 11px;
+  opacity: 0.80;
+}
+
+.cc-sliders {
+  background-color: rgba(43, 41, 48, 0.65);
+  border-radius: 22px;
+  padding: 12px 14px;
+}
+
+.cc-slider-icon {
+  font-size: 18px;
+  color: #d0bcff;
+  min-width: 22px;
+}
+
+.cc-slider-val {
+  font-size: 12px;
+  color: #cac4d0;
+  min-width: 34px;
+}
+
+scale.cc-scale trough {
+  background-color: rgba(20, 18, 24, 0.85);
+  border-radius: 999px;
+  min-height: 16px;
+}
+
+scale.cc-scale highlight {
+  background-color: #d0bcff;
+  border-radius: 999px;
+  min-height: 16px;
+}
+
+scale.cc-scale slider {
+  background-color: #eaddff;
+  border-radius: 999px;
+  min-width: 18px;
+  min-height: 18px;
+}
+
+// Tighten desktop right-click item spacing too
+.ctx-item {
+  border-radius: 12px;
+  padding: 6px 12px;
+}
+
+.launcher-popup {
+  background-color: rgba(20, 18, 24, 0.64);
+  border: 1px solid rgba(208, 188, 255, 0.24);
+  border-radius: 28px;
+  padding: 16px;
+}
+
+.launcher-search-bar {
+  background-color: rgba(43, 41, 48, 0.90);
+  border: 1px solid rgba(208, 188, 255, 0.28);
+  border-radius: 999px;
+  padding: 6px 12px 6px 16px;
+}
+
+.launcher-search-icon {
+  font-size: 16px;
+  color: #d0bcff;
+}
+
+.launcher-input {
+  color: #e6e0e9;
+  font-size: 14px;
+  background-color: transparent;
+}
+
+.util-tile {
+  background-color: rgba(43, 41, 48, 0.78);
+  border: 1px solid rgba(208, 188, 255, 0.10);
+  border-radius: 18px;
+  padding: 10px 6px;
+  color: #e6e0e9;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.util-tile:hover {
+  background-color: #4f378b;
+  border-color: rgba(208, 188, 255, 0.40);
+  color: #eaddff;
+}
+
+.util-tile-icon {
+  font-size: 18px;
+  color: #d0bcff;
+}
+
+.util-tile:hover .util-tile-icon {
+  color: #eaddff;
+}
+
+.util-tile-lbl {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.app-row {
+  border-radius: 16px;
+  padding: 7px 10px;
+  color: #e6e0e9;
+  transition: background-color 140ms ease;
+}
+
+.app-row:hover {
+  background-color: rgba(79, 55, 139, 0.65);
+  color: #eaddff;
+}
+
+.app-row-fallback {
+  font-size: 22px;
+  color: #d0bcff;
+  min-width: 28px;
+}
+
+.app-row-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.app-row-desc {
+  font-size: 11px;
+  color: #cac4d0;
+}
+
+.launcher-footer {
+  padding-top: 4px;
+}
+
+.launcher-user {
+  font-size: 12px;
+  font-weight: 600;
+  color: #cac4d0;
+  padding-left: 6px;
+}
+
+.launcher-foot-btn {
+  background-color: rgba(43, 41, 48, 0.85);
+  color: #e6e0e9;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 14px;
+}
+
+.launcher-foot-btn:hover {
+  background-color: #4f378b;
+  color: #eaddff;
+}
+
+.launcher-foot-power:hover {
+  background-color: #b3261e;
+  color: #ffffff;
+}
+
+.cc-chev {
+  font-size: 16px;
+  opacity: 0.65;
+}
+
+tooltip {
+  background-color: rgba(29, 27, 32, 0.94);
+  border: 1px solid rgba(208, 188, 255, 0.24);
+  border-radius: 999px;
+  color: #eaddff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+}
+
+.drag-handle {
+  background-color: rgba(79, 55, 139, 0.72);
+  border: 1px dashed rgba(208, 188, 255, 0.65);
+  border-radius: 999px;
+  padding: 6px 14px;
+  color: #eaddff;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 150ms ease;
+}
+
+.drag-handle:hover {
+  background-color: #6750a4;
+  color: #ffffff;
+}

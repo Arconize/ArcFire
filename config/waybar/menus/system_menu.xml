@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkMenu" id="menu">
+    <child>
+      <object class="GtkMenuItem" id="settings">
+        <property name="label">󰒓   Settings Menu</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="launcher">
+        <property name="label">󰀻   App Launcher</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="terminal">
+        <property name="label">󰆍   Terminal</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="shot_region">
+        <property name="label">󰹑   Screenshot Region</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="shot_full">
+        <property name="label">󰍹   Screenshot Full</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="sep1" />
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="lock">
+        <property name="label">󰌾   Lock Screen</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="suspend">
+        <property name="label">󰤄   Suspend</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="reboot">
+        <property name="label">󰜉   Reboot</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="shutdown">
+        <property name="label">󰐥   Power Off</property>
+      </object>
+    </child>
+  </object>
+</interface>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkMenu" id="menu">
+    <child>
+      <object class="GtkMenuItem" id="next">
+        <property name="label">󰒭   Next Wallpaper</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="prev">
+        <property name="label">󰒮   Previous Wallpaper</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="pick">
+        <property name="label">󰸉   Pick Wallpaper...</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="sep1" />
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="auto">
+        <property name="label">󰑖   Toggle Auto-Cycle</property>
+      </object>
+    </child>
+  </object>
+</interface>
