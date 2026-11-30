@@ -53,13 +53,15 @@ install_dependencies() {
         local pkgs=(
             base-devel pkgconf meson ninja git cmake glm librsvg cairo pango wayland-protocols
             mesa xorg-xwayland adwaita-cursors libinput
-            grim slurp wl-clipboard cliphist brightnessctl wireplumber
-            pavucontrol networkmanager bluez bluez-utils
+            grim slurp wl-clipboard cliphist brightnessctl
+            pipewire pipewire-pulse pipewire-alsa wireplumber pavucontrol
+            networkmanager bluez bluez-utils polkit-gnome
             python python-gobject python-cairo gtk4 libadwaita gtk4-layer-shell
             libnotify curl xdg-utils
             xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr
             papirus-icon-theme ttf-roboto ttf-jetbrains-mono-nerd
         )
+
         # Skip binaries already installed (prevents conflicts with wayfire-git, waybar-git, etc.)
         local bin_pkg bin pkg
         for bin_pkg in wayfire:wayfire waybar:waybar mako:mako hyprlock:hyprlock swayidle:swayidle foot:foot nautilus:nautilus fuzzel:fuzzel btop:btop wlsunset:wlsunset; do
@@ -68,38 +70,59 @@ install_dependencies() {
             command -v "$bin" >/dev/null 2>&1 || pkgs+=("$pkg")
         done
 
-        # Wallpaper manager (official Arch extra repo — skips if awww/swww/awww-git already installed)
-        (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1) || pkgs+=(awww)
+        # Wallpaper manager (use official repo if available, otherwise fall back to AUR)
+        local need_awww_aur=0
+        if ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1; then
+            if pacman -Si awww >/dev/null 2>&1; then
+                pkgs+=(awww)
+            else
+                need_awww_aur=1
+            fi
+        fi
 
-        sudo pacman -S --needed --noconfirm "${pkgs[@]}"
+        sudo pacman -Syu --needed --noconfirm "${pkgs[@]}"
 
-        # Detect or bootstrap AUR helper (yay-bin) on fresh Arch so eww can be installed
+        # Detect or bootstrap AUR helper (paru or yay-bin)
         local aur=""
-        command -v yay >/dev/null 2>&1 && aur="yay"
-        command -v paru >/dev/null 2>&1 && aur="paru"
-        if [ -z "$aur" ] && ! command -v eww >/dev/null 2>&1; then
-            info "No AUR helper found — installing yay-bin so eww can be installed..."
+        local aur_flags=(--needed --noconfirm)
+        if command -v paru >/dev/null 2>&1; then
+            aur="paru"
+            aur_flags+=(--skipreview)
+        elif command -v yay >/dev/null 2>&1; then
+            aur="yay"
+        else
+            info "No AUR helper found — installing yay-bin..."
             local tmp_yay
             tmp_yay="$(mktemp -d)"
-            git clone https://aur.archlinux.org/yay-bin.git "$tmp_yay" && \
-                (cd "$tmp_yay" && makepkg -si --noconfirm) && aur="yay" || warn "Could not build yay-bin."
+            if git clone https://aur.archlinux.org/yay-bin.git "$tmp_yay" && \
+               (cd "$tmp_yay" && makepkg -si --noconfirm); then
+                aur="yay"
+                ok "yay-bin installed."
+            else
+                warn "Could not build yay-bin."
+            fi
             rm -rf "$tmp_yay"
         fi
 
         if [ -n "$aur" ]; then
             if ! command -v eww >/dev/null 2>&1; then
                 info "Installing eww from AUR via $aur..."
-                $aur -S --needed --noconfirm eww || warn "eww install failed; install it manually."
+                "$aur" -S "${aur_flags[@]}" eww || warn "eww install failed; install it manually."
+            fi
+
+            if [ "$need_awww_aur" -eq 1 ]; then
+                info "Installing awww from AUR via $aur..."
+                "$aur" -S "${aur_flags[@]}" awww || warn "awww install failed; install it manually."
             fi
 
             if [ "$AUTO_YES" -eq 0 ] && ! command -v helium-browser >/dev/null 2>&1; then
                 read -rp "Install helium-browser-bin from AUR as default browser? [y/N] " ans
                 if [[ "${ans,,}" == "y" ]]; then
-                    $aur -S --needed --noconfirm helium-browser-bin && USE_HELIUM=1 || true
+                    "$aur" -S "${aur_flags[@]}" helium-browser-bin && USE_HELIUM=1 || true
                 fi
             fi
-        elif ! command -v eww >/dev/null 2>&1; then
-            warn "No AUR helper available — please install 'eww' manually."
+        else
+            warn "No AUR helper available — please install 'eww' (and 'awww') manually."
         fi
 
         if command -v wayfire-plugin >/dev/null 2>&1; then
@@ -266,10 +289,17 @@ DESKTOP
 # -----------------------------------------------------------------------------
 info "Applying Material Dark GTK theme, Papirus-Dark icons & services..."
 if command -v gsettings >/dev/null 2>&1; then
-    gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
-    gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' 2>/dev/null || true
-    gsettings set org.gnome.desktop.interface cursor-theme 'Adwaita' 2>/dev/null || true
-    gsettings set org.gnome.desktop.interface font-name 'Roboto 11' 2>/dev/null || true
+    apply_gsettings() {
+        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'
+        gsettings set org.gnome.desktop.interface cursor-theme 'Adwaita'
+        gsettings set org.gnome.desktop.interface font-name 'Roboto 11'
+    }
+    if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        apply_gsettings 2>/dev/null || true
+    elif command -v dbus-run-session >/dev/null 2>&1; then
+        dbus-run-session -- bash -c "$(declare -f apply_gsettings); apply_gsettings" 2>/dev/null || true
+    fi
 fi
 
 if command -v systemctl >/dev/null 2>&1; then
