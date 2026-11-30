@@ -67,18 +67,18 @@ install_dependencies() {
             command -v "$bin" >/dev/null 2>&1 || pkgs+=("$pkg")
         done
 
+        # Wallpaper manager (official Arch extra repo — skips if awww/swww/awww-git already installed)
+        (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1) || pkgs+=(awww)
+
         sudo pacman -S --needed --noconfirm "${pkgs[@]}"
 
         local aur=""
         command -v yay >/dev/null 2>&1 && aur="yay"
         command -v paru >/dev/null 2>&1 && aur="paru"
         if [ -n "$aur" ]; then
-            local aur_pkgs=()
-            command -v eww >/dev/null 2>&1 || aur_pkgs+=(eww)
-            (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1) || aur_pkgs+=(awww)
-            if [ "${#aur_pkgs[@]}" -gt 0 ]; then
-                info "Installing AUR packages (${aur_pkgs[*]}) via $aur..."
-                $aur -S --needed --noconfirm "${aur_pkgs[@]}" || warn "Some AUR packages failed; install them manually."
+            if ! command -v eww >/dev/null 2>&1; then
+                info "Installing eww from AUR via $aur..."
+                $aur -S --needed --noconfirm eww || warn "eww install failed; install it manually."
             fi
 
             if [ "$AUTO_YES" -eq 0 ] && ! command -v helium-browser >/dev/null 2>&1; then
@@ -88,7 +88,9 @@ install_dependencies() {
                 fi
             fi
         else
-            warn "No AUR helper (yay/paru) detected. Install 'eww' and 'awww' (or 'swww') manually."
+            if ! command -v eww >/dev/null 2>&1; then
+                warn "No AUR helper (yay/paru) detected. Please install 'eww' manually."
+            fi
         fi
 
         if command -v wayfire-plugin >/dev/null 2>&1; then
@@ -104,28 +106,28 @@ install_dependencies() {
         info "Detected Fedora — installing Arcfire dependencies via dnf..."
         sudo dnf install -y \
             pkgconf-pkg-config meson ninja-build git gcc-c++ cmake glm-devel librsvg2-devel cairo-devel pango-devel wayland-protocols-devel \
-            wayfire waybar mako swayidle foot nautilus fuzzel \
+            wayfire waybar mako swaybg swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset NetworkManager bluez \
             python3 python3-gobject python3-cairo gtk4 libadwaita gtk4-layer-shell \
             libnotify curl xdg-utils \
             xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
             papirus-icon-theme google-roboto-fonts
-        warn "On Fedora, install 'eww', 'hyprlock', 'awww'/'swww', and JetBrainsMono Nerd Font from COPR or source."
+        warn "On Fedora, install 'eww', 'hyprlock', 'awww' (optional animated wallpapers), and JetBrainsMono Nerd Font from COPR or source."
 
     elif command -v apt >/dev/null 2>&1; then
         info "Detected Debian/Ubuntu — installing Arcfire dependencies via apt..."
         sudo apt update
         sudo apt install -y \
             pkg-config meson ninja-build git build-essential cmake libglm-dev librsvg2-dev libcairo2-dev libpango1.0-dev wayland-protocols \
-            wayfire waybar mako-notifier swayidle foot nautilus fuzzel \
+            wayfire waybar mako-notifier swaybg swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset network-manager bluez \
             python3 python3-gi python3-cairo gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gtk4layershell-1.0 \
             libnotify-bin curl xdg-utils \
             xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
             papirus-icon-theme fonts-roboto
-        warn "On Debian/Ubuntu, install 'eww', 'hyprlock', 'awww'/'swww', and JetBrainsMono Nerd Font manually."
+        warn "On Debian/Ubuntu, install 'eww', 'hyprlock', 'awww' (optional animated wallpapers), and JetBrainsMono Nerd Font manually."
 
     else
         warn "Unknown package manager — skipping automatic package installation."
