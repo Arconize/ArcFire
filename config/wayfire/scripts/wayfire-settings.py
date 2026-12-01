@@ -96,10 +96,6 @@ window.background {
 """
 
 
-# =============================================================================
-#  SAFE CONFIG & PROCESS HELPERS
-# =============================================================================
-
 def run_cmd(cmd, timeout=3):
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -197,16 +193,19 @@ def list_icon_themes():
 
 
 def list_fonts():
-    r = run_cmd(["fc-list", ":", "family"])
-    fams = set()
-    for line in r.stdout.splitlines():
-        for part in line.split(","):
-            p = part.strip()
-            if p:
-                fams.add(p)
-    preferred = [f for f in ("Roboto", "Inter", "Google Sans", "JetBrainsMono Nerd Font", "Noto Sans") if f in fams]
-    rest = sorted(fams - set(preferred), key=str.lower)
-    return (preferred + rest) or ["Roboto", "Inter", "Sans"]
+    try:
+        r = run_cmd(["fc-list", ":", "family"], timeout=1)
+        fams = set()
+        for line in r.stdout.splitlines():
+            for part in line.split(","):
+                p = part.strip()
+                if p:
+                    fams.add(p)
+        preferred = [f for f in ("Roboto", "Inter", "Google Sans", "JetBrainsMono Nerd Font", "Noto Sans") if f in fams]
+        rest = sorted(fams - set(preferred), key=str.lower)
+        return (preferred + rest) or ["Roboto", "Inter", "Sans"]
+    except Exception:
+        return ["Roboto", "Inter", "Sans"]
 
 
 def update_gtk_setting(key, value):
@@ -262,10 +261,6 @@ def parse_wayfire_shortcuts():
     return [(name, bkey, bind, commands.get(name, "")) for name, (bkey, bind) in bindings.items()]
 
 
-# =============================================================================
-#  MAIN GTK4 + LIBADWAITA SETTINGS WINDOW
-# =============================================================================
-
 class WayfireSettingsWindow(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Arcfire Settings")
@@ -277,7 +272,6 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.toast_overlay.set_child(root)
 
-        # --- Left Navigation Sidebar ---
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         sidebar.add_css_class("settings-sidebar")
         sidebar.set_size_request(220, -1)
@@ -291,7 +285,6 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         self.nav_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         sidebar.append(self.nav_list)
 
-        # --- Right Page Stack ---
         right_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         right_box.set_hexpand(True)
         root.append(right_box)
@@ -312,11 +305,12 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         pages = [
             ("appearance", "󰏘  Appearance", self.build_appearance_page()),
             ("bar",        "󰕮  Bar & Widgets", self.build_bar_page()),
+            ("display",    "󰍹  Display & Outputs", self.build_display_page()),
             ("network",    "󰖩  Network & Wi-Fi", self.build_network_page()),
             ("proxy",      "󰒄  System Proxy", self.build_proxy_page()),
             ("bluetooth",  "󰂯  Bluetooth", self.build_bluetooth_page()),
             ("wallpaper",  "󰸉  Wallpapers", self.build_wallpaper_page()),
-            ("audio",      "󰕾  Audio & Display", self.build_audio_page()),
+            ("audio",      "󰕾  Audio & Notifs", self.build_audio_page()),
             ("shortcuts",  "󰌌  Shortcuts & Apps", self.build_shortcuts_page()),
         ]
 
@@ -350,6 +344,8 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
                 self.refresh_bt(False)
             elif pid == "wallpaper":
                 self.refresh_wallpapers()
+            elif pid == "display":
+                self.refresh_display()
 
     # -------------------------------------------------------------------------
     # 1. APPEARANCE
@@ -361,39 +357,48 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         g_theme = _safe_group(title="Icons & Typography")
         page.add(g_theme)
 
-        icons = list_icon_themes()
-        cur_icon = run_cmd(["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"]).stdout.strip().strip("'")
         row_icon = _safe_row(title="Icon Theme", subtitle="Applies to GTK apps, Dock & App Launcher")
-        dd_icon = Gtk.DropDown.new_from_strings(icons)
-        if cur_icon in icons:
-            dd_icon.set_selected(icons.index(cur_icon))
+        self.dd_icon = Gtk.DropDown.new_from_strings(["Loading..."])
         btn_icon = Gtk.Button(label="Apply")
         btn_icon.add_css_class("accent-btn")
-        btn_icon.connect("clicked", lambda *_: self.apply_icon_theme(icons[dd_icon.get_selected()]))
+        btn_icon.connect("clicked", lambda *_: self.apply_icon_theme())
         box_i = Gtk.Box(spacing=8)
         box_i.set_valign(Gtk.Align.CENTER)
-        box_i.append(dd_icon)
+        box_i.append(self.dd_icon)
         box_i.append(btn_icon)
         row_icon.add_suffix(box_i)
         g_theme.add(row_icon)
 
-        fonts = list_fonts()
         row_font = _safe_row(title="Interface Font & Size", subtitle="Updates GTK, Waybar & Eww")
-        dd_font = Gtk.DropDown.new_from_strings(fonts)
-        if "Roboto" in fonts:
-            dd_font.set_selected(fonts.index("Roboto"))
+        self.dd_font = Gtk.DropDown.new_from_strings(["Loading..."])
         spin_fsize = Gtk.SpinButton.new_with_range(9, 20, 1)
         spin_fsize.set_value(13)
         btn_font = Gtk.Button(label="Apply")
         btn_font.add_css_class("accent-btn")
-        btn_font.connect("clicked", lambda *_: self.apply_font(fonts[dd_font.get_selected()], int(spin_fsize.get_value())))
+        btn_font.connect("clicked", lambda *_: self.apply_font(int(spin_fsize.get_value())))
         box_f = Gtk.Box(spacing=8)
         box_f.set_valign(Gtk.Align.CENTER)
-        box_f.append(dd_font)
+        box_f.append(self.dd_font)
         box_f.append(spin_fsize)
         box_f.append(btn_font)
         row_font.add_suffix(box_f)
         g_theme.add(row_font)
+
+        def async_load_dropdowns():
+            icons = list_icon_themes()
+            fonts = list_fonts()
+            cur_icon = run_cmd(["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"]).stdout.strip().strip("'")
+            def update_ui():
+                model_i = Gtk.StringList.new(icons)
+                self.dd_icon.set_model(model_i)
+                if cur_icon in icons:
+                    self.dd_icon.set_selected(icons.index(cur_icon))
+                model_f = Gtk.StringList.new(fonts)
+                self.dd_font.set_model(model_f)
+                if "Roboto" in fonts:
+                    self.dd_font.set_selected(fonts.index("Roboto"))
+            GLib.idle_add(update_ui)
+        threading.Thread(target=async_load_dropdowns, daemon=True).start()
 
         g_fx = _safe_group(title="Window Corners, Blur & Opacity")
         page.add(g_fx)
@@ -403,13 +408,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         spin_rad = Gtk.SpinButton.new_with_range(0, 32, 1)
         spin_rad.set_value(cur_rad)
         spin_rad.set_valign(Gtk.Align.CENTER)
-        spin_rad.connect(
-            "value-changed",
-            lambda s: (
-                write_ini_value(WAYFIRE_INI, decor_sec, "rounded_corner_radius", int(s.get_value())),
-                self.toast(f"Corner radius: {int(s.get_value())}px"),
-            ),
-        )
+        spin_rad.connect("value-changed", lambda s: (write_ini_value(WAYFIRE_INI, decor_sec, "rounded_corner_radius", int(s.get_value())), self.toast(f"Corner radius: {int(s.get_value())}px")))
         row_rad.add_suffix(spin_rad)
         g_fx.add(row_rad)
 
@@ -440,7 +439,11 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
 
         return page
 
-    def apply_icon_theme(self, theme):
+    def apply_icon_theme(self):
+        item = self.dd_icon.get_selected_item()
+        if not item:
+            return
+        theme = item.get_string()
         update_gtk_setting("gtk-icon-theme-name", theme)
         run_cmd(["gsettings", "set", "org.gnome.desktop.interface", "icon-theme", theme])
         run_bg([os.path.join(HOME, ".config/eww/scripts/app-launcher.py"), "refresh"])
@@ -448,10 +451,13 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         run_bg([os.path.join(HOME, ".config/eww/scripts/wayfire-apps.py"), "daemon"])
         self.toast(f"Icon theme set to {theme}")
 
-    def apply_font(self, font, size):
+    def apply_font(self, size):
+        item = self.dd_font.get_selected_item()
+        if not item:
+            return
+        font = item.get_string()
         update_gtk_setting("gtk-font-name", f"{font} {size}")
         run_cmd(["gsettings", "set", "org.gnome.desktop.interface", "font-name", f"{font} {size}"])
-        # Only update the top '*' rule in Waybar so icon pills keep JetBrainsMono Nerd Font
         regex_replace_file(WAYBAR_CSS, r'(\*\s*\{[^}]*font-family:)[^;]+(;)', rf'\1 "{font}", "JetBrainsMono Nerd Font", sans-serif\2', flags=re.S)
         regex_replace_file(WAYBAR_CSS, r'(\*\s*\{[^}]*font-size:\s*)\d+px(;)', rf'\g<1>{size}px\2', flags=re.S)
         regex_replace_file(EWW_SCSS, r'font-family:[^;]+;', f'font-family: "{font}", "JetBrainsMono Nerd Font", sans-serif;')
@@ -482,14 +488,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         spin_h.set_value(36)
         btn_h = Gtk.Button(label="Apply")
         btn_h.add_css_class("accent-btn")
-        btn_h.connect(
-            "clicked",
-            lambda *_: (
-                regex_replace_file(WAYBAR_CFG, r'"height":\s*\d+', f'"height": {int(spin_h.get_value())}'),
-                reload_waybar(),
-                self.toast("Waybar height updated"),
-            ),
-        )
+        btn_h.connect("clicked", lambda *_: (regex_replace_file(WAYBAR_CFG, r'"height":\s*\d+', f'"height": {int(spin_h.get_value())}'), reload_waybar(), self.toast("Waybar height updated")))
         bh = Gtk.Box(spacing=8)
         bh.set_valign(Gtk.Align.CENTER)
         bh.append(spin_h)
@@ -514,7 +513,6 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         g_wid = _safe_group(title="Desktop Widgets & Dock")
         page.add(g_wid)
 
-        # Draggable Desktop Widgets Toggle + Reset Position
         drag_st_r = run_cmd([DESKTOP_LAYER, "status"]).stdout.strip()
         drag_st = json.loads(drag_st_r) if drag_st_r.startswith("{") else {"draggable": False}
 
@@ -578,7 +576,154 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         self.toast(f"Bar style: {mode}")
 
     # -------------------------------------------------------------------------
-    # 3. NETWORK & WI-FI
+    # 3. DISPLAY & OUTPUTS (Resolution, Refresh Rate & Scaling)
+    # -------------------------------------------------------------------------
+    def build_display_page(self):
+        page = Adw.PreferencesPage()
+        self.g_displays = _safe_group(title="Connected Monitors & Outputs")
+        page.add(self.g_displays)
+
+        row_ref = _safe_row(title="Refresh Displays", subtitle="Scan connected monitors & modes")
+        btn_ref = Gtk.Button(label="Scan")
+        btn_ref.add_css_class("accent-btn")
+        btn_ref.set_valign(Gtk.Align.CENTER)
+        btn_ref.connect("clicked", lambda *_: self.refresh_display())
+        row_ref.add_suffix(btn_ref)
+
+        g_ctrl = _safe_group(title="Display Controls")
+        g_ctrl.add(row_ref)
+        page.add(g_ctrl)
+
+        self.display_rows = []
+        return page
+
+    def refresh_display(self):
+        def worker():
+            raw = run_cmd(["wlr-randr"]).stdout
+            GLib.idle_add(self._parse_and_populate_wlr_randr, raw)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _parse_and_populate_wlr_randr(self, raw_text):
+        for r in self.display_rows:
+            self.g_displays.remove(r)
+        self.display_rows.clear()
+
+        if not raw_text.strip():
+            r = _safe_row(title="No outputs detected", subtitle="Make sure wlr-randr is installed")
+            self.g_displays.add(r)
+            self.display_rows.append(r)
+            return
+
+        blocks = []
+        current_block_lines = []
+        for line in raw_text.splitlines():
+            if line and not line.startswith(" "):
+                if current_block_lines:
+                    blocks.append(current_block_lines)
+                current_block_lines = [line]
+            else:
+                if current_block_lines:
+                    current_block_lines.append(line)
+        if current_block_lines:
+            blocks.append(current_block_lines)
+
+        for block in blocks:
+            header = block[0]
+            parts = header.split()
+            out_name = parts[0]
+            desc = " ".join(parts[1:]).strip("()")
+
+            modes = []
+            scale = "1"
+
+            for line in block[1:]:
+                l = line.strip()
+                if l.startswith("Scale:"):
+                    scale = l.split(":", 1)[1].strip()
+                elif "px," in l or "current" in l:
+                    modes.append(l)
+
+            g_out = _safe_group(title=f"󰍹  Output: {out_name}", description=desc)
+            self.g_displays.add(g_out)
+            self.display_rows.append(g_out)
+
+            mode_strings = []
+            for m in modes:
+                clean_m = m.split("px,")[0].strip() + "px @" + m.split("px,")[1].split("Hz")[0].strip() + "Hz"
+                if clean_m not in mode_strings:
+                    mode_strings.append(clean_m)
+
+            if not mode_strings:
+                mode_strings = ["Auto"]
+
+            row_mode = _safe_row(title="Resolution & Refresh Rate", subtitle="Select display mode")
+            dd_mode = Gtk.DropDown.new_from_strings(mode_strings)
+            dd_mode.set_valign(Gtk.Align.CENTER)
+
+            for idx, ms in enumerate(mode_strings):
+                if "current" in modes[idx]:
+                    dd_mode.set_selected(idx)
+                    break
+
+            btn_apply = Gtk.Button(label="Apply Mode")
+            btn_apply.add_css_class("accent-btn")
+            btn_apply.set_valign(Gtk.Align.CENTER)
+
+            def make_apply_cb(o_name, d_drop, m_strs):
+                def cb(*_):
+                    idx = d_drop.get_selected()
+                    if idx < len(m_strs):
+                        sel = m_strs[idx]
+                        res_part = sel.split("px")[0].strip()
+                        hz_part = sel.split("@")[1].replace("Hz", "").strip()
+                        cmd = ["wlr-randr", "--output", o_name, "--mode", f"{res_part}@{hz_part}Hz"]
+                        run_bg(cmd)
+                        self.toast(f"Applied {res_part} @ {hz_part}Hz to {o_name}")
+                        GLib.timeout_add(1000, lambda: (self.refresh_display(), False)[1])
+                return cb
+
+            btn_apply.connect("clicked", make_apply_cb(out_name, dd_mode, mode_strings))
+
+            box_m = Gtk.Box(spacing=8)
+            box_m.set_valign(Gtk.Align.CENTER)
+            box_m.append(dd_mode)
+            box_m.append(btn_apply)
+            row_mode.add_suffix(box_m)
+            g_out.add(row_mode)
+            self.display_rows.append(row_mode)
+
+            row_scale = _safe_row(title="UI Scale Factor", subtitle=f"Current scale: {scale}")
+            spin_scale = Gtk.SpinButton.new_with_range(0.5, 3.0, 0.25)
+            spin_scale.set_digits(2)
+            try:
+                spin_scale.set_value(float(scale))
+            except ValueError:
+                spin_scale.set_value(1.0)
+            spin_scale.set_valign(Gtk.Align.CENTER)
+
+            btn_scale = Gtk.Button(label="Set Scale")
+            btn_scale.add_css_class("pill-btn")
+            btn_scale.set_valign(Gtk.Align.CENTER)
+
+            def make_scale_cb(o_name, s_spin):
+                def cb(*_):
+                    val = s_spin.get_value()
+                    run_bg(["wlr-randr", "--output", o_name, "--scale", str(val)])
+                    self.toast(f"Scaling {o_name} to {val}x")
+                return cb
+
+            btn_scale.connect("clicked", make_scale_cb(out_name, spin_scale))
+
+            box_s = Gtk.Box(spacing=8)
+            box_s.set_valign(Gtk.Align.CENTER)
+            box_s.append(spin_scale)
+            box_s.append(btn_scale)
+            row_scale.add_suffix(box_s)
+            g_out.add(row_scale)
+            self.display_rows.append(row_scale)
+
+    # -------------------------------------------------------------------------
+    # 4. NETWORK & WI-FI
     # -------------------------------------------------------------------------
     def build_network_page(self):
         page = Adw.PreferencesPage()
@@ -674,7 +819,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         dlg.present()
 
     # -------------------------------------------------------------------------
-    # 4. SYSTEM PROXY
+    # 5. SYSTEM PROXY
     # -------------------------------------------------------------------------
     def build_proxy_page(self):
         page = Adw.PreferencesPage()
@@ -732,7 +877,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         return page
 
     # -------------------------------------------------------------------------
-    # 5. BLUETOOTH
+    # 6. BLUETOOTH
     # -------------------------------------------------------------------------
     def build_bluetooth_page(self):
         page = Adw.PreferencesPage()
@@ -800,7 +945,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
             self.bt_rows.append(r)
 
     # -------------------------------------------------------------------------
-    # 6. WALLPAPERS
+    # 7. WALLPAPERS
     # -------------------------------------------------------------------------
     def build_wallpaper_page(self):
         page = Adw.PreferencesPage()
@@ -845,7 +990,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
             self.wall_rows.append(r)
 
     # -------------------------------------------------------------------------
-    # 7. AUDIO & DISPLAY
+    # 8. AUDIO & DISPLAY
     # -------------------------------------------------------------------------
     def build_audio_page(self):
         page = Adw.PreferencesPage()
@@ -901,7 +1046,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         return page
 
     # -------------------------------------------------------------------------
-    # 8. SHORTCUTS & DEFAULT APPS
+    # 9. SHORTCUTS & DEFAULT APPS
     # -------------------------------------------------------------------------
     def build_shortcuts_page(self):
         page = Adw.PreferencesPage()
