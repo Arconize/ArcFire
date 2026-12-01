@@ -22,40 +22,43 @@ fi
 
 run_material_swaylock() {
     pgrep -x swaylock >/dev/null && exit 0
-    local img_args=()
-    [ -f "$WALL_LINK" ] && img_args=(-i "$WALL_LINK" -s fill)
-    exec swaylock -f "${img_args[@]}" \
-        --color 141218 \
-        --inside-color 1d1b20cc \
-        --inside-clear-color 4f378bcc \
-        --inside-ver-color 4f378bcc \
-        --inside-wrong-color 8c1d18cc \
-        --ring-color d0bcff88 \
-        --ring-clear-color d0bcffff \
-        --ring-ver-color d0bcffff \
-        --ring-wrong-color f2b8b5ff \
-        --key-hl-color efb8c8ff \
-        --bs-hl-color f2b8b5ff \
-        --text-color e6e0e9ff \
-        --text-clear-color eaddffff \
-        --text-ver-color eaddffff \
-        --text-wrong-color f2b8b5ff \
-        --line-color 00000000 \
-        --separator-color 00000000 \
-        --indicator-radius 90 \
+    local opts=(
+        --color 141218
+        --inside-color 1d1b20cc
+        --inside-clear-color 4f378bcc
+        --inside-ver-color 4f378bcc
+        --inside-wrong-color 8c1d18cc
+        --ring-color d0bcff88
+        --ring-clear-color d0bcffff
+        --ring-ver-color d0bcffff
+        --ring-wrong-color f2b8b5ff
+        --key-hl-color efb8c8ff
+        --bs-hl-color f2b8b5ff
+        --text-color e6e0e9ff
+        --text-clear-color eaddffff
+        --text-ver-color eaddffff
+        --text-wrong-color f2b8b5ff
+        --line-color 00000000
+        --separator-color 00000000
+        --indicator-radius 90
         --indicator-thickness 8
+    )
+    # Try with wallpaper first; if image format isn't supported (e.g. webp), retry solid Material dark
+    if [ -f "$WALL_LINK" ]; then
+        swaylock -f -i "$WALL_LINK" -s fill "${opts[@]}" && exit 0
+    fi
+    exec swaylock -f "${opts[@]}"
 }
 
-# Inside a VM (no GPU GLES3), hyprlock crashes -> use crash-proof Material swaylock
+# Inside a VM (no GPU GLES3), always use crash-proof Material swaylock
 if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
-    if command -v swaylock >/dev/null 2>&1; then
-        run_material_swaylock
-    fi
+    command -v swaylock >/dev/null 2>&1 && run_material_swaylock
 fi
 
-# On bare metal, use Google Material You hyprlock (with swaylock fallback)
+# Bare metal: use Material You hyprlock (fall back to swaylock if hyprlock fails)
 if command -v hyprlock >/dev/null 2>&1; then
-    pgrep -x hyprlock >/dev/null || exec hyprlock
+    pgrep -x hyprlock >/dev/null && exit 0
+    hyprlock || (command -v swaylock >/dev/null 2>&1 && run_material_swaylock)
 elif command -v swaylock >/dev/null 2>&1; then
     run_material_swaylock
 fi
