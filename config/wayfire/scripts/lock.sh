@@ -23,6 +23,7 @@ fi
 run_material_swaylock() {
     pgrep -x swaylock >/dev/null && exit 0
     local opts=(
+        --font "Roboto"
         --color 141218
         --inside-color 1d1b20cc
         --inside-clear-color 4f378bcc
@@ -38,27 +39,31 @@ run_material_swaylock() {
         --text-clear-color eaddffff
         --text-ver-color eaddffff
         --text-wrong-color f2b8b5ff
+        --layout-bg-color 1d1b20cc
+        --layout-border-color d0bcff44
+        --layout-text-color eaddffff
         --line-color 00000000
         --separator-color 00000000
         --indicator-radius 90
         --indicator-thickness 8
     )
-    # Try with wallpaper first; if image format isn't supported (e.g. webp), retry solid Material dark
     if [ -f "$WALL_LINK" ]; then
         swaylock -f -i "$WALL_LINK" -s fill "${opts[@]}" && exit 0
     fi
     exec swaylock -f "${opts[@]}"
 }
 
-# Inside a VM (no GPU GLES3), always use crash-proof Material swaylock
+# Inside a VM: use crash-proof Material swaylock (hyprlock requires hardware GLES3 / VirGL)
 if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
-    command -v swaylock >/dev/null 2>&1 && run_material_swaylock
+    if command -v swaylock >/dev/null 2>&1; then
+        run_material_swaylock
+    fi
 fi
 
-# Bare metal: use Material You hyprlock (fall back to swaylock if hyprlock fails)
+# On real hardware: use Google Material You hyprlock (with swaylock fallback)
 if command -v hyprlock >/dev/null 2>&1; then
     pgrep -x hyprlock >/dev/null && exit 0
-    hyprlock || (command -v swaylock >/dev/null 2>&1 && run_material_swaylock)
+    exec hyprlock
 elif command -v swaylock >/dev/null 2>&1; then
     run_material_swaylock
 fi
