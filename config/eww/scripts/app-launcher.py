@@ -233,10 +233,9 @@ def launch_entry(app):
     if app.get("terminal"):
         term = os.environ.get("TERMINAL", "foot")
         args = [term, "-e"] + args
-    cwd = app.get("cwd") or None
-    if cwd and not os.path.isdir(cwd):
-        cwd = None
-    subprocess.Popen(args, cwd=cwd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+cwd = app.get("cwd") or os.path.expanduser("~")
+    if not os.path.isdir(cwd):
+        cwd = os.path.expanduser("~")
     
 
 def launch_by_id(app_id):
