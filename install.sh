@@ -45,7 +45,7 @@ BANNER
 printf '\033[0m\n'
 
 # -----------------------------------------------------------------------------
-# 0. Preflight: sudo must exist and work (it is NOT part of a fresh Arch "base")
+# 0. Preflight: Verify sudo & internet (minimal Arch 'base' has no sudo)
 # -----------------------------------------------------------------------------
 preflight() {
     if ! command -v sudo >/dev/null 2>&1; then
@@ -63,11 +63,11 @@ MSG
     fi
     info "Checking sudo access (you may be asked for your password)..."
     if ! sudo -v; then
-        printf '\033[1;31m[ERROR]\033[0m This user cannot use sudo (is it in the wheel group and enabled in sudoers?).\n'
+        printf '\033[1;31m[ERROR]\033[0m This user cannot use sudo (check wheel group & sudoers).\n'
         exit 1
     fi
     if command -v curl >/dev/null 2>&1 && ! curl -fsS --max-time 8 -o /dev/null https://archlinux.org 2>/dev/null; then
-        warn "No internet connection detected. Package installation will fail until you are online."
+        warn "No internet connection detected. Package installation may fail."
     fi
 }
 
@@ -75,7 +75,6 @@ has_vectorator() {
     find /usr/lib/wayfire /usr/lib64/wayfire "$HOME/.local/share/wayfire" -name "libvectorator.so" 2>/dev/null | grep -q .
 }
 
-# Window-decoration plugin (formerly "vecdecor", now "vectorator"). Built from source.
 install_vectorator() {
     if has_vectorator; then
         ok "vectorator plugin already installed."
@@ -103,31 +102,30 @@ install_vectorator() {
         && sudo ninja -C "$tmp/build" install; then
         ok "vectorator installed."
     else
-        warn "vectorator build failed; falling back to the built-in 'decoration' plugin."
+        warn "vectorator build failed; falling back to Wayfire's built-in 'decoration' plugin."
     fi
     rm -rf "$tmp"
 }
 
 # -----------------------------------------------------------------------------
-# 1. Automatic Dependency Installation
+# 1. Automatic Dependency & AUR Helper Installation
 # -----------------------------------------------------------------------------
 install_dependencies() {
     if command -v pacman >/dev/null 2>&1; then
-        info "Detected Arch-based Linux — installing Arcfire dependencies via pacman..."
+        info "Detected Arch-based Linux — installing full Arcfire stack via pacman..."
         local pkgs=(
             base-devel pkgconf meson ninja git cmake glm librsvg cairo pango wayland-protocols
-            mesa xorg-xwayland adwaita-cursors libinput
-            grim slurp wl-clipboard cliphist brightnessctl
+            mesa xorg-xwayland adwaita-cursors libinput dbus polkit-gnome
             pipewire pipewire-pulse pipewire-alsa wireplumber pavucontrol
-            networkmanager bluez bluez-utils polkit-gnome
+            grim slurp wl-clipboard cliphist brightnessctl
+            networkmanager bluez bluez-utils
             python python-gobject python-cairo gtk4 libadwaita gtk4-layer-shell
-            libnotify curl xdg-utils
+            libnotify curl xdg-utils dconf qt6-wayland firefox
             xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr
-            papirus-icon-theme ttf-roboto ttf-jetbrains-mono-nerd
-            noto-fonts noto-fonts-emoji dconf qt6-wayland firefox
+            papirus-icon-theme ttf-roboto ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji
         )
 
-        # Persian font (if available in the enabled repos)
+        # Persian font (if available in enabled repos)
         pacman -Si ttf-vazirmatn >/dev/null 2>&1 && pkgs+=(ttf-vazirmatn)
 
         # Skip binaries already installed (prevents conflicts with wayfire-git, waybar-git, etc.)
@@ -138,36 +136,25 @@ install_dependencies() {
             command -v "$bin" >/dev/null 2>&1 || pkgs+=("$pkg")
         done
 
-        # Wallpaper manager (use official repo if available, otherwise fall back to AUR)
-        local need_awww_aur=0
-        if ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1; then
-            if pacman -Si awww >/dev/null 2>&1; then
-                pkgs+=(awww)
-            else
-                need_awww_aur=1
-            fi
-        fi
+        # Wallpaper manager (official Arch extra repo)
+        (command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1) || pkgs+=(awww)
 
-        sudo pacman -Syu --needed --noconfirm "${pkgs[@]}"
+        sudo pacman -S --needed --noconfirm "${pkgs[@]}"
 
-        # Detect or bootstrap AUR helper (paru or yay-bin)
+        # Always ensure an AUR helper (yay-bin) exists on fresh minimal Arch installs
         local aur=""
-        local aur_flags=(--needed --noconfirm)
-        if command -v paru >/dev/null 2>&1; then
-            aur="paru"
-            aur_flags+=(--skipreview)
-        elif command -v yay >/dev/null 2>&1; then
-            aur="yay"
-        else
+        command -v yay >/dev/null 2>&1 && aur="yay"
+        command -v paru >/dev/null 2>&1 && aur="paru"
+        if [ -z "$aur" ]; then
             info "No AUR helper found — installing yay-bin..."
             local tmp_yay
             tmp_yay="$(mktemp -d)"
-            if git clone https://aur.archlinux.org/yay-bin.git "$tmp_yay" && \
-               (cd "$tmp_yay" && makepkg -si --noconfirm); then
+            if git clone --depth 1 https://aur.archlinux.org/yay-bin.git "$tmp_yay" \
+                && (cd "$tmp_yay" && makepkg -si --noconfirm); then
                 aur="yay"
                 ok "yay-bin installed."
             else
-                warn "Could not build yay-bin."
+                warn "Failed to build yay-bin — install yay/paru manually to get AUR packages."
             fi
             rm -rf "$tmp_yay"
         fi
@@ -175,22 +162,15 @@ install_dependencies() {
         if [ -n "$aur" ]; then
             if ! command -v eww >/dev/null 2>&1; then
                 info "Installing eww from AUR via $aur..."
-                "$aur" -S "${aur_flags[@]}" eww || warn "eww install failed; install it manually."
-            fi
-
-            if [ "$need_awww_aur" -eq 1 ]; then
-                info "Installing awww from AUR via $aur..."
-                "$aur" -S "${aur_flags[@]}" awww || warn "awww install failed; install it manually."
+                $aur -S --needed --noconfirm eww || $aur -S --needed --noconfirm eww-git || warn "eww install failed; install it manually."
             fi
 
             if [ "$AUTO_YES" -eq 0 ] && ! command -v helium-browser >/dev/null 2>&1; then
                 read -rp "Install helium-browser-bin from AUR as default browser? [y/N] " ans
                 if [[ "${ans,,}" == "y" ]]; then
-                    "$aur" -S "${aur_flags[@]}" helium-browser-bin && USE_HELIUM=1 || true
+                    $aur -S --needed --noconfirm helium-browser-bin && USE_HELIUM=1 || true
                 fi
             fi
-        else
-            warn "No AUR helper available — please install 'eww' (and 'awww') manually."
         fi
 
         install_vectorator
@@ -199,30 +179,30 @@ install_dependencies() {
         info "Detected Fedora — installing Arcfire dependencies via dnf..."
         sudo dnf install -y \
             pkgconf-pkg-config meson ninja-build git gcc-c++ cmake glm-devel librsvg2-devel cairo-devel pango-devel wayland-protocols-devel \
-            mesa-dri-drivers xorg-x11-server-Xwayland adwaita-cursor-theme \
+            mesa-dri-drivers xorg-x11-server-Xwayland adwaita-cursor-theme polkit-gnome \
             wayfire waybar mako swaybg swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset NetworkManager bluez \
             python3 python3-gobject python3-cairo gtk4 libadwaita gtk4-layer-shell \
-            libnotify curl xdg-utils \
+            libnotify curl xdg-utils dconf qt6-qtwayland firefox \
             xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
             papirus-icon-theme google-roboto-fonts
-        warn "On Fedora, install 'eww', 'hyprlock', 'awww' (optional animated wallpapers), and JetBrainsMono Nerd Font from COPR or source."
+        warn "On Fedora, install 'eww', 'hyprlock', 'awww', and JetBrainsMono Nerd Font from COPR or source."
 
     elif command -v apt >/dev/null 2>&1; then
         info "Detected Debian/Ubuntu — installing Arcfire dependencies via apt..."
         sudo apt update
         sudo apt install -y \
             pkg-config meson ninja-build git build-essential cmake libglm-dev librsvg2-dev libcairo2-dev libpango1.0-dev wayland-protocols \
-            libgl1-mesa-dri xwayland adwaita-icon-theme \
+            libgl1-mesa-dri xwayland adwaita-icon-theme policykit-1-gnome dbus-x11 \
             wayfire waybar mako-notifier swaybg swayidle foot nautilus fuzzel \
             grim slurp wl-clipboard brightnessctl wireplumber \
             pavucontrol btop wlsunset network-manager bluez \
             python3 python3-gi python3-cairo gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gtk4layershell-1.0 \
-            libnotify-bin curl xdg-utils \
+            libnotify-bin curl xdg-utils dconf-cli qt6-wayland firefox-esr \
             xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
             papirus-icon-theme fonts-roboto
-        warn "On Debian/Ubuntu, install 'eww', 'hyprlock', 'awww' (optional animated wallpapers), and JetBrainsMono Nerd Font manually."
+        warn "On Debian/Ubuntu, install 'eww', 'hyprlock', 'awww', and JetBrainsMono Nerd Font manually."
 
     else
         warn "Unknown package manager — skipping automatic package installation."
@@ -235,12 +215,12 @@ preflight
 [ "$INSTALL_DEPS" -eq 1 ] && install_dependencies
 
 # -----------------------------------------------------------------------------
-# 2. Backup Existing User Configs
+# 2. Backup Existing User Configs (Preserves original backup across re-runs)
 # -----------------------------------------------------------------------------
 MARKER="$HOME/.config/.arcfire-installed"
 if [ -f "$MARKER" ]; then
     BACKUP_DIR="$(cat "$MARKER")"
-    info "Existing Arcfire install found - keeping the original backup: $BACKUP_DIR"
+    info "Existing Arcfire install found — keeping original backup: $BACKUP_DIR"
 else
     info "Backing up any existing configs to $BACKUP_DIR..."
     mkdir -p "$BACKUP_DIR" "$HOME/.config"
@@ -287,7 +267,7 @@ done
 
 # Fall back to Wayfire's built-in decorator if vectorator is not available
 if ! has_vectorator; then
-    warn "vectorator plugin not found - using Wayfire's built-in 'decoration' plugin instead."
+    warn "vectorator plugin not found — using Wayfire's built-in 'decoration' plugin instead."
     sed -i -E 's/^([[:space:]]*)vectorator \\$/\1decoration \\/' "$HOME/.config/wayfire.ini"
 fi
 
@@ -299,7 +279,6 @@ if [ "$USE_HELIUM" -eq 0 ] && ! command -v helium-browser >/dev/null 2>&1; then
     fi
 fi
 
-# Make all scripts executable
 chmod +x "$HOME/.config/wayfire/scripts/"*.sh "$HOME/.config/wayfire/scripts/"*.py 2>/dev/null || true
 chmod +x "$HOME/.config/eww/scripts/"*.sh "$HOME/.config/eww/scripts/"*.py 2>/dev/null || true
 
@@ -332,7 +311,7 @@ PY
 fi
 
 # -----------------------------------------------------------------------------
-# 5. Install arcfire-session Launcher (VM-Safe Cursors) & Wayland Session Entry
+# 5. Install arcfire-session Launcher (VM-Safe GTK4 & Cursors) + Wayland Entry
 # -----------------------------------------------------------------------------
 info "Installing arcfire-session launcher & Wayland session entry..."
 sudo tee /usr/local/bin/arcfire-session >/dev/null <<'SESSION'
@@ -346,9 +325,10 @@ export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
 export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
 export MOZ_ENABLE_WAYLAND=1
 
-# Automatically fix invisible mouse cursors inside VMs (VirtualBox/QEMU/VMware)
+# Automatically fix invisible cursors AND GTK4 Vulkan crashes inside VMs (VirtualBox/QEMU/VMware)
 if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
     export WLR_NO_HARDWARE_CURSORS=1
+    export GSK_RENDERER="${GSK_RENDERER:-cairo}"
 fi
 
 # Started from a bare TTY without a D-Bus session? Provide one.
@@ -369,26 +349,19 @@ Type=Application
 DESKTOP
 
 # -----------------------------------------------------------------------------
-# 6. Apply GTK Material Dark Theme, Papirus Icons, Cursors & Services
+# 6. Apply GTK Material Dark Theme, Services & Final Verification
 # -----------------------------------------------------------------------------
 info "Applying Material Dark GTK theme, Papirus-Dark icons & services..."
 if command -v gsettings >/dev/null 2>&1; then
-    apply_gsettings() {
-        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
-        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'
-        gsettings set org.gnome.desktop.interface cursor-theme 'Adwaita'
-        gsettings set org.gnome.desktop.interface font-name 'Roboto 11'
-    }
-    if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-        apply_gsettings 2>/dev/null || true
-    elif command -v dbus-run-session >/dev/null 2>&1; then
-        dbus-run-session -- bash -c "$(declare -f apply_gsettings); apply_gsettings" 2>/dev/null || true
-    fi
+    gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface cursor-theme 'Adwaita' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface font-name 'Roboto 11' 2>/dev/null || true
 fi
 
 if command -v systemctl >/dev/null 2>&1; then
     if systemctl is-active --quiet systemd-networkd 2>/dev/null || systemctl is-active --quiet iwd 2>/dev/null; then
-        warn "systemd-networkd or iwd is active - NOT enabling NetworkManager automatically (it would conflict)."
+        warn "systemd-networkd or iwd is active — NOT enabling NetworkManager automatically (it would conflict)."
         warn "Switch manually when ready:  sudo systemctl disable --now systemd-networkd iwd && sudo systemctl enable --now NetworkManager"
     else
         sudo systemctl enable --now NetworkManager 2>/dev/null || true
@@ -403,8 +376,7 @@ for c in wayfire waybar eww mako foot fuzzel hyprlock swayidle nmcli wpctl; do
 done
 command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1 || command -v swaybg >/dev/null 2>&1 || missing+=("awww/swww/swaybg")
 if [ "${#missing[@]}" -gt 0 ]; then
-    warn "Config files were deployed, but these required programs are still missing: ${missing[*]}"
-    warn "Parts of the desktop (bar, dock, control center, lock screen...) will not work until you install them."
+    warn "Config files were deployed, but these programs are still missing: ${missing[*]}"
 else
     ok "Arcfire installed successfully!"
 fi
