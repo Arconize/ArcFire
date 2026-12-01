@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -u
-
+cd "$HOME" 2>/dev/null || true
 # --- Customize your favorite workspace utilities here ---
 TERMINAL="${TERMINAL:-foot}"
 BROWSER="${BROWSER:-helium-browser}"
