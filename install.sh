@@ -162,8 +162,6 @@ install_dependencies() {
             fi
         fi
 
-        install_vectorator
-
     elif command -v dnf >/dev/null 2>&1; then
         info "Detected Fedora — installing Arcfire dependencies via dnf..."
         sudo dnf install -y \
