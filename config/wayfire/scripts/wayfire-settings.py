@@ -10,17 +10,28 @@ import threading
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-def _esc(s): return GLib.markup_escape_text(str(s))
-def _safe_group(title="", **kw): return Adw.PreferencesGroup(title=_esc(title), **kw)
-def _safe_row(title="", subtitle="", **kw): return Adw.ActionRow(title=_esc(title), subtitle=_esc(subtitle), **kw)
+
+def _esc(s):
+    return GLib.markup_escape_text(str(s))
+
+
+def _safe_group(title="", **kw):
+    return Adw.PreferencesGroup(title=_esc(title), **kw)
+
+
+def _safe_row(title="", subtitle="", **kw):
+    return Adw.ActionRow(title=_esc(title), subtitle=_esc(subtitle), **kw)
+
 
 HOME = os.path.expanduser("~")
 WAYFIRE_INI = os.path.join(HOME, ".config/wayfire.ini")
 WAYBAR_CFG = os.path.join(HOME, ".config/waybar/config.jsonc")
 WAYBAR_CSS = os.path.join(HOME, ".config/waybar/style.css")
 EWW_SCSS = os.path.join(HOME, ".config/eww/eww.scss")
+EWW_RESTART = os.path.join(HOME, ".config/eww/scripts/eww-restart.sh")
+DESKTOP_LAYER = os.path.join(HOME, ".config/wayfire/scripts/desktop-layer.py")
 FOOT_INI = os.path.join(HOME, ".config/foot/foot.ini")
 GTK3_INI = os.path.join(HOME, ".config/gtk-3.0/settings.ini")
 GTK4_INI = os.path.join(HOME, ".config/gtk-4.0/settings.ini")
@@ -86,13 +97,13 @@ window.background {
 
 
 # =============================================================================
-#  SAFE CONFIG HELPERS (Preserves comments & Wayfire backslash formatting)
+#  SAFE CONFIG & PROCESS HELPERS
 # =============================================================================
 
-def run_cmd(cmd):
+def run_cmd(cmd, timeout=3):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True)
-    except OSError:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
         return subprocess.CompletedProcess(cmd, 1, "", "")
 
 
@@ -101,6 +112,17 @@ def run_bg(cmd):
         subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         pass
+
+
+def detect_decor_section():
+    if os.path.exists(WAYFIRE_INI):
+        txt = open(WAYFIRE_INI, "r", encoding="utf-8", errors="ignore").read()
+        if "[vectorator]" in txt:
+            return "vectorator"
+        if "[vecdecor]" in txt:
+            return "vecdecor"
+    return "vectorator"
+
 
 def read_ini_value(path, section, key, default=""):
     if not os.path.exists(path):
@@ -237,10 +259,7 @@ def parse_wayfire_shortcuts():
                 bindings[k[len("repeatable_binding_"):]] = ("repeatable_binding_" + k[len("repeatable_binding_"):], v)
             elif k.startswith("command_"):
                 commands[k[len("command_"):]] = v
-    items = []
-    for name, (bkey, bind) in bindings.items():
-        items.append((name, bkey, bind, commands.get(name, "")))
-    return items
+    return [(name, bkey, bind, commands.get(name, "")) for name, (bkey, bind) in bindings.items()]
 
 
 # =============================================================================
@@ -249,7 +268,7 @@ def parse_wayfire_shortcuts():
 
 class WayfireSettingsWindow(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Wayfire Material Settings")
+        super().__init__(application=app, title="Arcfire Settings")
         self.set_default_size(940, 640)
 
         self.toast_overlay = Adw.ToastOverlay()
@@ -290,7 +309,6 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         self.stack.set_vexpand(True)
         right_box.append(self.stack)
 
-        # Build all 8 settings pages
         pages = [
             ("appearance", "󰏘  Appearance", self.build_appearance_page()),
             ("bar",        "󰕮  Bar & Widgets", self.build_bar_page()),
@@ -312,8 +330,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
 
             row = Gtk.ListBoxRow()
             row.page_id = pid
-            lbl = Gtk.Label(label=label, xalign=0)
-            row.set_child(lbl)
+            row.set_child(Gtk.Label(label=label, xalign=0))
             self.nav_list.append(row)
 
         self.nav_list.connect("row-selected", self.on_nav_selected)
@@ -335,12 +352,12 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
                 self.refresh_wallpapers()
 
     # -------------------------------------------------------------------------
-    # 1. APPEARANCE (Icons, Fonts, Corners, Blur, Global Opacity)
+    # 1. APPEARANCE
     # -------------------------------------------------------------------------
     def build_appearance_page(self):
         page = Adw.PreferencesPage()
+        decor_sec = detect_decor_section()
 
-        # Icons & Fonts
         g_theme = _safe_group(title="Icons & Typography")
         page.add(g_theme)
 
@@ -352,7 +369,6 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
             dd_icon.set_selected(icons.index(cur_icon))
         btn_icon = Gtk.Button(label="Apply")
         btn_icon.add_css_class("accent-btn")
-        btn_icon.set_valign(Gtk.Align.CENTER)
         btn_icon.connect("clicked", lambda *_: self.apply_icon_theme(icons[dd_icon.get_selected()]))
         box_i = Gtk.Box(spacing=8)
         box_i.set_valign(Gtk.Align.CENTER)
@@ -379,16 +395,21 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         row_font.add_suffix(box_f)
         g_theme.add(row_font)
 
-        # Windows, Blur & Global Glass Opacity
         g_fx = _safe_group(title="Window Corners, Blur & Opacity")
         page.add(g_fx)
 
-        cur_rad = float(read_ini_value(WAYFIRE_INI, "vecdecor", "rounded_corner_radius", "12") or 12)
-        row_rad = _safe_row(title="Window Corner Radius (vecdecor)", subtitle="Live-updates wayfire.ini")
+        cur_rad = float(read_ini_value(WAYFIRE_INI, decor_sec, "rounded_corner_radius", "16") or 16)
+        row_rad = _safe_row(title=f"Window Corner Radius ({decor_sec})", subtitle="Live-updates wayfire.ini")
         spin_rad = Gtk.SpinButton.new_with_range(0, 32, 1)
         spin_rad.set_value(cur_rad)
         spin_rad.set_valign(Gtk.Align.CENTER)
-        spin_rad.connect("value-changed", lambda s: (write_ini_value(WAYFIRE_INI, "vecdecor", "rounded_corner_radius", int(s.get_value())), self.toast(f"Corner radius: {int(s.get_value())}px")))
+        spin_rad.connect(
+            "value-changed",
+            lambda s: (
+                write_ini_value(WAYFIRE_INI, decor_sec, "rounded_corner_radius", int(s.get_value())),
+                self.toast(f"Corner radius: {int(s.get_value())}px"),
+            ),
+        )
         row_rad.add_suffix(spin_rad)
         g_fx.add(row_rad)
 
@@ -405,7 +426,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         row_op = _safe_row(title="Global Glass Opacity", subtitle="Adjusts Waybar, Eww cards, Foot & GTK4 translucency")
         sc_op = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.40, 1.00, 0.02)
         sc_op.set_size_request(180, -1)
-        sc_op.set_value(0.72)
+        sc_op.set_value(0.68)
         sc_op.set_draw_value(True)
         btn_op = Gtk.Button(label="Apply")
         btn_op.add_css_class("accent-btn")
@@ -430,24 +451,21 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
     def apply_font(self, font, size):
         update_gtk_setting("gtk-font-name", f"{font} {size}")
         run_cmd(["gsettings", "set", "org.gnome.desktop.interface", "font-name", f"{font} {size}"])
-        regex_replace_file(WAYBAR_CSS, r'font-family:[^;]+;', f'font-family: "{font}", "JetBrainsMono Nerd Font", sans-serif;')
-        regex_replace_file(WAYBAR_CSS, r'font-size:\s*\d+px;', f'font-size: {size}px;')
+        # Only update the top '*' rule in Waybar so icon pills keep JetBrainsMono Nerd Font
+        regex_replace_file(WAYBAR_CSS, r'(\*\s*\{[^}]*font-family:)[^;]+(;)', rf'\1 "{font}", "JetBrainsMono Nerd Font", sans-serif\2', flags=re.S)
+        regex_replace_file(WAYBAR_CSS, r'(\*\s*\{[^}]*font-size:\s*)\d+px(;)', rf'\g<1>{size}px\2', flags=re.S)
         regex_replace_file(EWW_SCSS, r'font-family:[^;]+;', f'font-family: "{font}", "JetBrainsMono Nerd Font", sans-serif;')
         reload_waybar()
-        run_bg([os.path.join(HOME, ".config/eww/scripts/eww-restart.sh")])
+        run_bg([EWW_RESTART])
         self.toast(f"Font applied: {font} {size}px")
 
     def apply_global_opacity(self, alpha):
-        # Waybar
         regex_replace_file(WAYBAR_CSS, r'(window#waybar\s*\{[^}]*background:\s*rgba\(\d+,\s*\d+,\s*\d+,\s*)[0-9.]+(\);)', rf'\g<1>{alpha}\2', flags=re.S)
-        # Eww cards & dock
         regex_replace_file(EWW_SCSS, r'(\.(?:card|dock-pill|cc-sidebar|launcher-popup|power-popup|cal-popup|ctx-popup|wifi-popup)[^{]*\{[^}]*background-color:\s*rgba\(\d+,\s*\d+,\s*\d+,\s*)[0-9.]+(\);)', rf'\g<1>{alpha}\2', flags=re.S)
-        # Foot terminal
         write_ini_value(FOOT_INI, "colors-dark", "alpha", f"{alpha:.2f}")
-        # GTK4 glass
         regex_replace_file(GTK4_CSS, r'(--window-bg-color:\s*rgba\(\d+,\s*\d+,\s*\d+,\s*)[0-9.]+(\);)', rf'\g<1>{alpha}\2')
         reload_waybar()
-        run_bg([os.path.join(HOME, ".config/eww/scripts/eww-restart.sh")])
+        run_bg([EWW_RESTART])
         self.toast(f"Global glass opacity set to {int(alpha * 100)}%")
 
     # -------------------------------------------------------------------------
@@ -464,7 +482,14 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         spin_h.set_value(36)
         btn_h = Gtk.Button(label="Apply")
         btn_h.add_css_class("accent-btn")
-        btn_h.connect("clicked", lambda *_: (regex_replace_file(WAYBAR_CFG, r'"height":\s*\d+', f'"height": {int(spin_h.get_value())}'), reload_waybar(), self.toast("Waybar height updated")))
+        btn_h.connect(
+            "clicked",
+            lambda *_: (
+                regex_replace_file(WAYBAR_CFG, r'"height":\s*\d+', f'"height": {int(spin_h.get_value())}'),
+                reload_waybar(),
+                self.toast("Waybar height updated"),
+            ),
+        )
         bh = Gtk.Box(spacing=8)
         bh.set_valign(Gtk.Align.CENTER)
         bh.append(spin_h)
@@ -486,32 +511,31 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         row_style.add_suffix(bs)
         g_bar.add(row_style)
 
-        g_wid = _safe_group(title="Desktop Widgets & Dock (Eww)")
+        g_wid = _safe_group(title="Desktop Widgets & Dock")
         page.add(g_wid)
-        
+
         # Draggable Desktop Widgets Toggle + Reset Position
-        drag_py = os.path.join(HOME, ".config/wayfire/scripts/desktop-layer.py")
-        drag_st_r = run_cmd([drag_py, "status"]).stdout.strip()
+        drag_st_r = run_cmd([DESKTOP_LAYER, "status"]).stdout.strip()
         drag_st = json.loads(drag_st_r) if drag_st_r.startswith("{") else {"draggable": False}
 
         row_drag = _safe_row(
             title="Draggable Desktop Widgets",
-            subtitle="Unlock desktop Clock & Weather cards so you can move them anywhere",
+            subtitle="Grab & drag Clock, Weather, and Quick Chips directly on the desktop",
         )
         sw_drag = Gtk.Switch(active=bool(drag_st.get("draggable", False)))
         sw_drag.set_valign(Gtk.Align.CENTER)
         sw_drag.connect(
             "state-set",
             lambda _s, on: (
-                run_bg([drag_py, "set-draggable", "true" if on else "false"]),
-                self.toast("Desktop widgets unlocked — click 'Move Widgets'" if on else "Desktop widgets locked"),
+                run_bg([DESKTOP_LAYER, "set-draggable", "true" if on else "false"]),
+                self.toast("Widgets unlocked — drag any card on desktop!" if on else "Desktop widgets locked"),
                 False,
             )[2],
         )
         btn_reset = Gtk.Button(label="Reset Pos")
         btn_reset.add_css_class("pill-btn")
         btn_reset.set_valign(Gtk.Align.CENTER)
-        btn_reset.connect("clicked", lambda *_: (run_bg([drag_py, "reset"]), self.toast("Widget position reset")))
+        btn_reset.connect("clicked", lambda *_: (run_bg([DESKTOP_LAYER, "reset"]), self.toast("Widget positions reset")))
         bd = Gtk.Box(spacing=10)
         bd.set_valign(Gtk.Align.CENTER)
         bd.append(btn_reset)
@@ -520,10 +544,9 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         g_wid.add(row_drag)
 
         for title, sub, cmd in [
-            ("Toggle Desktop Clock & Weather", "Shows/hides the top-left Material You cards", ["eww", "open", "--toggle", "desktop_widgets"]),
             ("Toggle Bottom Dock", "Open or close the bottom full-color app dock", ["eww", "open", "--toggle", "md3_dock"]),
             ("Reload Waybar", "Restart top bar cleanly", None),
-            ("Reload Eww & Notifications", "Refresh widgets, dock & mako", None),
+            ("Reload Desktop, Dock & Notifications", "Restart Eww, Desktop Layer & Mako cleanly", None),
         ]:
             r = _safe_row(title=title, subtitle=sub)
             b = Gtk.Button(label="Run")
@@ -531,8 +554,8 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
             b.set_valign(Gtk.Align.CENTER)
             if title == "Reload Waybar":
                 b.connect("clicked", lambda *_: (reload_waybar(), self.toast("Waybar reloaded")))
-            elif title == "Reload Eww & Notifications":
-                b.connect("clicked", lambda *_: (run_bg([os.path.join(HOME, ".config/eww/scripts/eww-restart.sh")]), run_bg(["makoctl", "reload"]), self.toast("Eww & Mako reloaded")))
+            elif title.startswith("Reload Desktop"):
+                b.connect("clicked", lambda *_: (run_bg([EWW_RESTART]), run_bg(["makoctl", "reload"]), self.toast("Desktop, Dock & Mako reloaded")))
             else:
                 b.connect("clicked", lambda _b, c=cmd: run_bg(c))
             r.add_suffix(b)
@@ -589,17 +612,17 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
 
     def refresh_wifi(self, rescan):
         def worker():
-            info_r = run_cmd([WIFI_PY, "info"]).stdout.strip()
+            info_r = run_cmd([WIFI_PY, "info"], timeout=5).stdout.strip()
             info = json.loads(info_r) if info_r.startswith("{") else {"enabled": False, "active": "Offline", "ip": "--"}
             if rescan:
-                run_cmd(["nmcli", "dev", "wifi", "rescan"])
-            nets_r = run_cmd([WIFI_PY, "list"]).stdout.strip()
+                run_cmd(["nmcli", "dev", "wifi", "rescan"], timeout=8)
+            nets_r = run_cmd([WIFI_PY, "list"], timeout=6).stdout.strip()
             nets = json.loads(nets_r) if nets_r.startswith("[") else []
             GLib.idle_add(self._populate_wifi, info, nets)
         threading.Thread(target=worker, daemon=True).start()
 
     def _populate_wifi(self, info, nets):
-        self.row_wifi_st.set_subtitle(f"{info['active']}  ·  IP: {info['ip']}")
+        self.row_wifi_st.set_subtitle(_esc(f"{info['active']}  ·  IP: {info['ip']}"))
         self.sw_wifi.handler_block_by_func(self.on_wifi_switch)
         self.sw_wifi.set_active(bool(info["enabled"]))
         self.sw_wifi.handler_unblock_by_func(self.on_wifi_switch)
@@ -626,7 +649,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
 
     def connect_wifi_dialog(self, ssid, secured):
         if run_cmd(["nmcli", "connection", "show", ssid]).returncode == 0 or not secured:
-            threading.Thread(target=lambda: (run_cmd(["nmcli", "dev", "wifi", "connect", ssid]), GLib.idle_add(self.refresh_wifi, False)), daemon=True).start()
+            threading.Thread(target=lambda: (run_cmd(["nmcli", "dev", "wifi", "connect", ssid], timeout=12), GLib.idle_add(self.refresh_wifi, False)), daemon=True).start()
             self.toast(f"Connecting to {ssid}...")
             return
         dlg = Gtk.Window(transient_for=self, modal=True, title=f"Connect to {ssid}")
@@ -637,11 +660,13 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         box.append(ent)
         btn = Gtk.Button(label="Connect")
         btn.add_css_class("accent-btn")
+
         def do_conn(*_):
             pw = ent.get_text()
             dlg.close()
             self.toast(f"Connecting to {ssid}...")
-            threading.Thread(target=lambda: (run_cmd([WIFI_PY, "connect", ssid, pw]), GLib.idle_add(self.refresh_wifi, False)), daemon=True).start()
+            threading.Thread(target=lambda: (run_cmd([WIFI_PY, "connect", ssid, pw], timeout=15), GLib.idle_add(self.refresh_wifi, False)), daemon=True).start()
+
         btn.connect("clicked", do_conn)
         ent.connect("activate", do_conn)
         box.append(btn)
@@ -653,7 +678,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
     # -------------------------------------------------------------------------
     def build_proxy_page(self):
         page = Adw.PreferencesPage()
-        g = _safe_group(title="System Proxy (Shell + GTK / Browsers)")
+        g = _safe_group(title="System Proxy (Shell + GTK + Browsers)")
         page.add(g)
 
         cur_st = open(PROXY_STATE).read().strip() if os.path.exists(PROXY_STATE) else "OFF"
@@ -678,7 +703,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         row_port.add_suffix(ent_port)
         g.add(row_port)
 
-        row_act = _safe_row(title="Apply Changes", subtitle="Updates ~/.config/wayfire/proxy.env & gsettings")
+        row_act = _safe_row(title="Apply Changes", subtitle="Updates Fish, Bash, GTK & Chromium/Helium proxy")
         btn_on = Gtk.Button(label="Enable Proxy")
         btn_on.add_css_class("accent-btn")
         btn_off = Gtk.Button(label="Disable")
@@ -686,13 +711,13 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
 
         def do_apply(*_):
             proto = "socks5" if dd_proto.get_selected() == 1 else "http"
-            run_cmd([CC_PY, "proxy-apply", proto, ent_host.get_text(), ent_port.get_text()])
+            run_cmd([CC_PY, "proxy-apply", proto, ent_host.get_text(), ent_port.get_text()], timeout=5)
             st = open(PROXY_STATE).read().strip() if os.path.exists(PROXY_STATE) else "ON"
-            self.row_proxy_st.set_subtitle(st)
+            self.row_proxy_st.set_subtitle(_esc(st))
             self.toast(f"Proxy enabled ({proto})")
 
         def do_off(*_):
-            run_cmd([CC_PY, "proxy-off"])
+            run_cmd([CC_PY, "proxy-off"], timeout=5)
             self.row_proxy_st.set_subtitle("OFF")
             self.toast("Proxy disabled")
 
@@ -742,7 +767,7 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
         def worker():
             powered = "Powered: yes" in run_cmd(["bluetoothctl", "show"]).stdout
             if scan and powered:
-                run_cmd(["bluetoothctl", "--timeout", "5", "scan", "on"])
+                run_cmd(["bluetoothctl", "--timeout", "5", "scan", "on"], timeout=7)
             devs = []
             seen = set()
             for line in run_cmd(["bluetoothctl", "devices"]).stdout.splitlines():
@@ -898,10 +923,13 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
             ent.set_valign(Gtk.Align.CENTER)
             btn = Gtk.Button(label="Save")
             btn.add_css_class("accent-btn")
-            btn.connect("clicked", lambda _b, v=var, e=ent: (
-                regex_replace_file(UTILS_SH, rf'{v}="\$\{{{v}:-[^}}]+\}}"', f'{v}="${{{v}:-{e.get_text().strip()}}}"'),
-                self.toast(f"Saved {v} = {e.get_text().strip()}")
-            ))
+            btn.connect(
+                "clicked",
+                lambda _b, v=var, e=ent: (
+                    regex_replace_file(UTILS_SH, rf'{v}="\$\{{{v}:-[^}}]+\}}"', f'{v}="${{{v}:-{e.get_text().strip()}}}"'),
+                    self.toast(f"Saved {v} = {e.get_text().strip()}"),
+                ),
+            )
             bx = Gtk.Box(spacing=8)
             bx.set_valign(Gtk.Align.CENTER)
             bx.append(ent)
@@ -918,10 +946,13 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
             ent.set_valign(Gtk.Align.CENTER)
             btn = Gtk.Button(label="Save")
             btn.add_css_class("pill-btn")
-            btn.connect("clicked", lambda _b, k=bkey, e=ent: (
-                write_ini_value(WAYFIRE_INI, "command", k, e.get_text().strip()),
-                self.toast(f"Updated {k}")
-            ))
+            btn.connect(
+                "clicked",
+                lambda _b, k=bkey, e=ent: (
+                    write_ini_value(WAYFIRE_INI, "command", k, e.get_text().strip()),
+                    self.toast(f"Updated {k}"),
+                ),
+            )
             bx = Gtk.Box(spacing=6)
             bx.set_valign(Gtk.Align.CENTER)
             bx.append(ent)
@@ -934,7 +965,10 @@ class WayfireSettingsWindow(Adw.ApplicationWindow):
 
 class WayfireSettingsApp(Adw.Application):
     def __init__(self):
-        super().__init__(application_id="org.wayfire.settings")
+        super().__init__(
+            application_id="org.wayfire.settings",
+            flags=Gio.ApplicationFlags.NON_UNIQUE,
+        )
 
     def do_activate(self):
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
