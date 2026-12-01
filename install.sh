@@ -71,38 +71,27 @@ MSG
     fi
 }
 
-has_vectorator() {
-    find /usr/lib/wayfire /usr/lib64/wayfire "$HOME/.local/share/wayfire" -name "libvectorator.so" 2>/dev/null | grep -q .
+has_vecdecor() {
+    find /usr/lib/wayfire /usr/lib64/wayfire "$HOME/.local/share/wayfire" -name "libvecdecor.so" 2>/dev/null | grep -q .
 }
 
-install_vectorator() {
-    if has_vectorator; then
-        ok "vectorator plugin already installed."
+install_vecdecor() {
+    if has_vecdecor; then
+        ok "vecdecor plugin already installed."
         return 0
     fi
-    command -v wayfire >/dev/null 2>&1 || { warn "wayfire not found; skipping vectorator."; return 0; }
+    command -v wayfire >/dev/null 2>&1 || { warn "wayfire not found; skipping vecdecor."; return 0; }
 
-    local wf_ver branch tmp
-    wf_ver="$(pkgconf --modversion wayfire 2>/dev/null || true)"
-    case "$wf_ver" in
-        0.10.*) branch="wayfire-0.10" ;;
-        0.11.*) branch="main" ;;
-        *)
-            warn "Wayfire '${wf_ver:-unknown}' is not supported by vectorator (needs 0.10.x or 0.11.x)."
-            warn "Falling back to Wayfire's built-in 'decoration' plugin."
-            return 0
-            ;;
-    esac
-
-    info "Building vectorator ($branch) for Wayfire $wf_ver..."
+    info "Building vecdecor plugin for rounded Wayfire windows..."
+    local tmp
     tmp="$(mktemp -d)"
-    if git clone --depth 1 --branch "$branch" https://github.com/wimpysworld/vectorator.git "$tmp/src" \
+    if git clone --depth 1 https://github.com/wimpysworld/vecdecor.git "$tmp/src" \
         && meson setup "$tmp/build" "$tmp/src" --prefix=/usr --buildtype=release \
         && ninja -C "$tmp/build" \
         && sudo ninja -C "$tmp/build" install; then
-        ok "vectorator installed."
+        ok "vecdecor installed successfully."
     else
-        warn "vectorator build failed; falling back to Wayfire's built-in 'decoration' plugin."
+        warn "vecdecor build failed; falling back to built-in 'decoration' plugin."
     fi
     rm -rf "$tmp"
 }
