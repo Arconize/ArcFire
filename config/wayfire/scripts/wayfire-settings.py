@@ -90,12 +90,17 @@ window.background {
 # =============================================================================
 
 def run_cmd(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True)
+    except OSError:
+        return subprocess.CompletedProcess(cmd, 1, "", "")
 
 
 def run_bg(cmd):
-    subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
 
 def read_ini_value(path, section, key, default=""):
     if not os.path.exists(path):
