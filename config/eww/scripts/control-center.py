@@ -5,36 +5,77 @@ import os
 import subprocess
 import sys
 
-
 WALL_DIR = os.environ.get("WALLPAPER_DIR", os.path.expanduser("~/Pictures/Wallpapers"))
 PROXY_DIR = os.path.expanduser("~/.cache/wayfire-proxy")
 PROXY_ENV = os.path.expanduser("~/.config/wayfire/proxy.env")
+PROXY_JSON = os.path.expanduser("~/.config/wayfire/proxy.json")
 PROXY_STATE = os.path.join(PROXY_DIR, "state")
 
 
-def run(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True)
+def run(cmd, timeout=2.0):
+    try:
+        return subprocess.run(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return subprocess.CompletedProcess(cmd, 1, "", "")
+
+
+def bt_adapter_path():
+    for p in sorted(glob.glob("/sys/class/bluetooth/hci*")):
+        name = os.path.basename(p)
+        if ":" not in name:
+            return f"/org/bluez/{name}"
+    return "/org/bluez/hci0"
+
+
+def is_bt_powered():
+    path = bt_adapter_path()
+    r = run(["busctl", "get-property", "org.bluez", path, "org.bluez.Adapter1", "Powered"], timeout=1.0)
+    if r.returncode == 0:
+        return "true" in r.stdout.lower()
+    return "Powered: yes" in run(["bluetoothctl", "show"], timeout=1.5).stdout
+
+
+def set_bt_powered(enable):
+    path = bt_adapter_path()
+    if enable:
+        run(["rfkill", "unblock", "bluetooth"], timeout=1.5)
+    r = run(
+        [
+            "busctl", "set-property", "org.bluez", path,
+            "org.bluez.Adapter1", "Powered", "b", "true" if enable else "false",
+        ],
+        timeout=2.0,
+    )
+    if r.returncode != 0:
+        run(["bluetoothctl", "power", "on" if enable else "off"], timeout=3.0)
 
 
 def get_state():
-    # Wi-Fi
+    # Wi-Fi (instant active connection lookup — no radio scan delay)
     wifi_on = run(["nmcli", "radio", "wifi"]).stdout.strip() == "enabled"
     wifi_name = "Off"
     if wifi_on:
         wifi_name = "On"
-        for line in run(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"]).stdout.splitlines():
-            if line.startswith("yes:"):
-                wifi_name = line.split(":", 1)[1][:12]
+        r = run(["nmcli", "-t", "--escape", "no", "-f", "TYPE,NAME", "connection", "show", "--active"])
+        for line in r.stdout.splitlines():
+            if line.startswith("802-11-wireless:"):
+                wifi_name = line.split(":", 1)[1][:15]
                 break
 
-    # Bluetooth
-    bt_on = "Powered: yes" in run(["bluetoothctl", "show"]).stdout
+    # Bluetooth (direct BlueZ D-Bus via busctl — fast, never hangs)
+    bt_on = is_bt_powered()
 
     # Proxy
     proxy_txt = open(PROXY_STATE).read().strip() if os.path.exists(PROXY_STATE) else "OFF"
     proxy_on = proxy_txt != "OFF"
 
-    # Night Light & DND
+    # Night Light & Do Not Disturb
     night_on = run(["pgrep", "-x", "wlsunset"]).returncode == 0
     dnd_on = "do-not-disturb" in run(["makoctl", "mode"]).stdout
 
@@ -48,7 +89,7 @@ def get_state():
         except Exception:
             pass
 
-    # Volume
+    # Volume (PipeWire / wpctl)
     vol_out = run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]).stdout.strip()
     vol, muted = 50, "MUTED" in vol_out
     parts = vol_out.split()
@@ -58,7 +99,7 @@ def get_state():
         except ValueError:
             pass
 
-    # Brightness
+    # Brightness (brightnessctl)
     bright = 70
     b_out = run(["brightnessctl", "-m"]).stdout.strip()
     if b_out:
@@ -69,13 +110,17 @@ def get_state():
             except ValueError:
                 pass
 
-    # Battery
+    # Battery (pure Python — instant, zero subprocess overhead)
     bat = ""
-    bat_r = run(["sh", "-c", "d=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -n1); [ -n \"$d\" ] && echo $(cat $d/capacity) $(cat $d/status)"]).stdout.strip()
-    if bat_r:
-        cap, *st = bat_r.split()
-        icon = "󰂄" if (st and st[0] == "Charging") else "󰁹"
-        bat = f"{icon} {cap}%"
+    bat_dirs = sorted(glob.glob("/sys/class/power_supply/BAT*"))
+    if bat_dirs:
+        try:
+            cap = open(os.path.join(bat_dirs[0], "capacity")).read().strip()
+            st = open(os.path.join(bat_dirs[0], "status")).read().strip()
+            icon = "󰂄" if st == "Charging" else "󰁹"
+            bat = f"{icon} {cap}%"
+        except OSError:
+            pass
 
     return {
         "wifi": wifi_on,
@@ -98,7 +143,7 @@ def list_bt_devices():
     seen = set()
     for sub in ("Paired", ""):
         cmd = ["bluetoothctl", "devices"] + ([sub] if sub else [])
-        for line in run(cmd).stdout.splitlines():
+        for line in run(cmd, timeout=2.0).stdout.splitlines():
             if not line.startswith("Device "):
                 continue
             parts = line.split(" ", 2)
@@ -108,7 +153,7 @@ def list_bt_devices():
             if mac in seen:
                 continue
             seen.add(mac)
-            info = run(["bluetoothctl", "info", mac]).stdout
+            info = run(["bluetoothctl", "info", mac], timeout=1.5).stdout
             connected = "Connected: yes" in info
             paired = "Paired: yes" in info
             devs.append({
@@ -122,13 +167,18 @@ def list_bt_devices():
 
 
 def toggle_bt_device(mac):
-    info = run(["bluetoothctl", "info", mac]).stdout
+    info = run(["bluetoothctl", "info", mac], timeout=2.0).stdout
     if "Connected: yes" in info:
-        run(["bluetoothctl", "disconnect", mac])
+        run(["bluetoothctl", "disconnect", mac], timeout=6.0)
         run(["notify-send", "Bluetooth", f"Disconnected {mac}"])
     else:
-        run(["bluetoothctl", "connect", mac])
-        run(["notify-send", "Bluetooth", f"Connected {mac}"])
+        if "Paired: yes" not in info:
+            run(["notify-send", "Bluetooth", f"Pairing {mac}..."])
+            run(["bluetoothctl", "pair", mac], timeout=12.0)
+            run(["bluetoothctl", "trust", mac], timeout=3.0)
+        res = run(["bluetoothctl", "connect", mac], timeout=10.0)
+        msg = f"Connected {mac}" if res.returncode == 0 else f"Failed to connect {mac}"
+        run(["notify-send", "Bluetooth", msg])
     push_bt()
 
 
@@ -147,9 +197,6 @@ def list_wallpapers():
                 })
     walls.sort(key=lambda w: w["name"].lower())
     return walls[:40]
-
-
-PROXY_JSON = os.path.expanduser("~/.config/wayfire/proxy.json")
 
 
 def apply_proxy(proto, host, port):
@@ -190,7 +237,7 @@ def apply_proxy(proto, host, port):
             "no_proxy": no_proxy,
         }, f)
 
-    # 3. Fish universal variables (updates ALL open & new Fish terminals instantly!)
+    # 3. Fish universal variables (updates ALL open & new Fish terminals live)
     if run(["which", "fish"]).returncode == 0:
         fish_cmd = (
             f"set -Ux http_proxy '{env_url}'; set -Ux https_proxy '{env_url}'; "
@@ -198,9 +245,9 @@ def apply_proxy(proto, host, port):
             f"set -Ux all_proxy '{env_url}'; set -Ux ALL_PROXY '{env_url}'; "
             f"set -Ux no_proxy '{no_proxy}'; set -Ux NO_PROXY '{no_proxy}'"
         )
-        run(["fish", "-c", fish_cmd])
+        run(["fish", "-c", fish_cmd], timeout=3.0)
 
-    # 4. Systemd user & D-Bus environment (for portals & D-Bus activated apps)
+    # 4. Systemd user environment
     run([
         "systemctl", "--user", "set-environment",
         f"http_proxy={env_url}", f"https_proxy={env_url}",
@@ -237,7 +284,7 @@ def disable_proxy():
         json.dump({"enabled": False}, f)
 
     if run(["which", "fish"]).returncode == 0:
-        run(["fish", "-c", "set -eU http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY"])
+        run(["fish", "-c", "set -eU http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY"], timeout=3.0)
 
     run([
         "systemctl", "--user", "unset-environment",
@@ -248,6 +295,7 @@ def disable_proxy():
         f.write("OFF")
     run(["notify-send", "System Proxy", "Disabled (Restart open browsers to apply)"])
     push()
+
 
 def push():
     run(["eww", "update", f"cc_state={json.dumps(get_state())}"])
@@ -268,7 +316,7 @@ def open_page(page):
     run(["eww", "update", f"cc_page={page}"])
     push()
     if page == "wifi":
-        run([os.path.expanduser("~/.config/eww/scripts/wifi-ctl.py"), "scan"])
+        run([os.path.expanduser("~/.config/eww/scripts/wifi-ctl.py"), "scan"], timeout=8.0)
     elif page == "bt":
         push_bt()
     elif page == "wall":
@@ -279,13 +327,15 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "state"
     if cmd == "state":
         print(json.dumps(get_state()))
+    elif cmd == "push":
+        push()
     elif cmd == "open-page":
         open_page(sys.argv[2] if len(sys.argv) > 2 else "main")
     elif cmd == "set-page":
         page = sys.argv[2] if len(sys.argv) > 2 else "main"
         run(["eww", "update", f"cc_page={page}"])
         if page == "wifi":
-            run([os.path.expanduser("~/.config/eww/scripts/wifi-ctl.py"), "scan"])
+            run([os.path.expanduser("~/.config/eww/scripts/wifi-ctl.py"), "scan"], timeout=8.0)
         elif page == "bt":
             push_bt()
         elif page == "wall":
@@ -294,10 +344,12 @@ if __name__ == "__main__":
         run(["nmcli", "radio", "wifi", "off" if get_state()["wifi"] else "on"])
         push()
     elif cmd == "toggle-bt":
-        run(["bluetoothctl", "power", "off" if get_state()["bt"] else "on"])
+        set_bt_powered(not is_bt_powered())
         push_bt()
     elif cmd == "bt-scan":
-        run(["bluetoothctl", "--timeout", "5", "scan", "on"])
+        set_bt_powered(True)
+        run(["notify-send", "Bluetooth", "Scanning for 5 seconds..."])
+        run(["bluetoothctl", "--timeout", "5", "scan", "on"], timeout=8.0)
         push_bt()
     elif cmd == "bt-toggle-dev" and len(sys.argv) > 2:
         toggle_bt_device(sys.argv[2])
@@ -307,13 +359,15 @@ if __name__ == "__main__":
         disable_proxy()
     elif cmd == "wall-set" and len(sys.argv) > 2:
         wall = sys.argv[2]
-        # Apply via wallpaper.sh backend smoothly
         cache_dir = os.path.expanduser("~/.cache/wayfire-wallpaper")
         os.makedirs(cache_dir, exist_ok=True)
         if run(["which", "awww"]).returncode == 0:
-            run(["awww", "img", wall, "--transition-type", "grow", "--transition-pos", "0.85,0.95", "--transition-fps", "60", "--transition-duration", "0.8"])
+            run(["awww", "img", wall, "--transition-type", "grow", "--transition-pos", "0.85,0.95", "--transition-fps", "60", "--transition-duration", "0.8"], timeout=4.0)
         elif run(["which", "swww"]).returncode == 0:
-            run(["swww", "img", wall, "--transition-type", "grow", "--transition-fps", "60", "--transition-duration", "0.8"])
+            run(["swww", "img", wall, "--transition-type", "grow", "--transition-fps", "60", "--transition-duration", "0.8"], timeout=4.0)
+        elif run(["which", "swaybg"]).returncode == 0:
+            run(["pkill", "-x", "swaybg"])
+            subprocess.Popen(["swaybg", "-i", wall, "-m", "fill"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         with open(os.path.join(cache_dir, "current"), "w") as f:
             f.write(wall + "\n")
         link = os.path.join(cache_dir, "current_wall")
