@@ -35,8 +35,10 @@ case "${1:-close}" in
             eww open "$TARGET"
             # Auto-scan Wi-Fi whenever Wi-Fi popup opens
             if [ "$TARGET" = "md3_wifi" ]; then
-                "$HOME/.config/eww/scripts/wifi-ctl.py" scan &
-            fi
+                            "$HOME/.config/eww/scripts/wifi-ctl.py" scan &
+                        elif [ "$TARGET" = "md3_control_center" ]; then
+                            "$HOME/.config/eww/scripts/control-center.py" push &
+                        fi
         fi
         ;;
     open)
