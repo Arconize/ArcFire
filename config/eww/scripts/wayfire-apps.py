@@ -12,7 +12,7 @@ import fcntl
 # --- Customize your Pinned Favorite Apps here ---
 PINNED_APPS = [
     {
-        "app_id": "foot",
+        "app_id": "kitty",
         "name": "Terminal",
         "cmd": "$HOME/.config/wayfire/scripts/workspace-utils.sh term",
         "icon_hint": "utilities-terminal",
